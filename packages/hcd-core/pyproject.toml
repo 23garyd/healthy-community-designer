@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hcd-core"
+version = "0.0.0"
+description = "Healthy Community Designer — headless core. No QGIS dependency."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "geopandas>=1.0",
+  "shapely>=2.0",
+  "pandas>=2.0",
+  "numpy>=1.26",
+  "requests>=2.31",
+  "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hcd_core"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

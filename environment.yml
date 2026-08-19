@@ -1,0 +1,18 @@
+name: hcd
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - geopandas>=1.0
+  - shapely>=2.0
+  - pandas>=2.0
+  - numpy>=1.26
+  - pyproj
+  - pyogrio
+  - gdal
+  - requests
+  - networkx>=3.2
+  - matplotlib
+  - jupyterlab
+  - pip
+  - pip:
+      - duckdb>=1.0
