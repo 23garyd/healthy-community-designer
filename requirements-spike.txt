@@ -1,0 +1,11 @@
+# Spike 001 only. hcd-core will pin its own, narrower set.
+geopandas>=1.0
+shapely>=2.0
+pandas>=2.0
+numpy>=1.26
+requests>=2.31
+networkx>=3.2
+duckdb>=1.0
+matplotlib>=3.8
+pyogrio>=0.9
+jupyterlab>=4.0

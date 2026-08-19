@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # The structural rule from SOW §5.1: hcd-core must never import QGIS.
+  # If this job fails, the headless-core guarantee has been broken.
+  headless-core:
+    name: hcd-core imports no QGIS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install hcd-core (no QGIS present)
+        run: pip install -e packages/hcd-core[dev]
+      - name: Static import lint
+        run: |
+          if grep -rnE '^\s*(import|from)\s+(qgis|PyQt5|PyQt6|processing)\b' \
+               packages/hcd-core/src; then
+            echo "::error::PyQGIS import found in hcd-core — see SOW §5.1"
+            exit 1
+          fi
+          echo "no QGIS imports in hcd-core"
+      - name: Runtime guard test
+        run: pytest packages/hcd-core/tests -q
+
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff
+      - run: ruff check packages/
+
+  secrets:
+    name: no committed secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan tree for key-shaped strings
+        run: bash scripts/check_secrets.sh

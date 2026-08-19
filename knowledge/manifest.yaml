@@ -1,0 +1,21 @@
+# W4 corpus citation metadata. One entry per source document.
+# Every knowledge-derived claim in a generated report resolves back to an entry here
+# with a page or section reference (SOW §4.7) — a planner presenting to a city council
+# must be able to say "this comes from X, page Y".
+#
+# credibility_tier: peer_reviewed | professional_standard | government | advocacy | case_study
+
+version: 0
+sources: []
+
+# Example shape:
+# - id: tpl-10min-walk-2023
+#   title: The 10-Minute Walk Program
+#   author: Trust for Public Land
+#   year: 2023
+#   publisher: TPL
+#   url: https://www.tpl.org/10minutewalk
+#   licence: see publisher terms
+#   credibility_tier: professional_standard
+#   categories: [standards, equity]
+#   path: sources/tpl-10min-walk-2023.pdf

@@ -1,0 +1,58 @@
+# ── secrets ───────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.key
+*credentials*.json
+secrets.yaml
+
+# ── data: cached, downloaded, or derived — never committed ────────────────
+cache/
+**/cache/
+spikes/**/out/
+!spikes/**/out/.gitkeep
+data/cache/
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.sbn
+*.sbx
+*.gdb/
+*.parquet
+*.geojsonseq
+*.tif
+*.tiff
+*.zip
+
+# ── python ────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env/
+.tox/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── jupyter ───────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ── knowledge corpus binaries (DVC / Git LFS territory) ───────────────────
+knowledge/sources/
+knowledge/index/
+
+# ── os / editor ───────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
