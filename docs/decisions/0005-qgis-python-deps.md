@@ -2,7 +2,9 @@
 
 **Status:** accepted for QGIS 3.44 (macOS) · 4.2 pending · **Date:** 2026-09-28
 **Source:** SOW M0 risk "scientific stack inside QGIS's interpreter"; spike 002
-(`spikes/002-qgis-env/`, evidence `hcd_hello/env_check_3_44_14.json`)
+(spike deleted; evidence `docs/decisions/evidence/0005-env_check_3_44_14.json`).
+Tooling kept: `scripts/install_qgis_deps.sh` (the recipe below) and
+`scripts/qgis_env_check.py` (re-run per QGIS release).
 
 ## Context
 `hcd-qgis` runs inside QGIS's own Python, not the `hcd` conda env. If geopandas,
@@ -31,7 +33,7 @@ from two folders under `~/Library/Application Support/QGIS/`:
 | `hcd-override` | **prepended** | pydantic 2.13.5 + pydantic-core 2.46.5 | only packages whose bundled copy is broken; keep minimal |
 | `hcd-deps` | appended | pandana, pulp, anthropic (+ their deps) | QGIS's bundled copy always wins |
 
-Install recipe (verified):
+Install recipe (verified; automated in `scripts/install_qgis_deps.sh`):
 ```
 T="$HOME/Library/Application Support/QGIS"
 python3 -m pip install --only-binary=:all: --python-version 3.12 --platform macosx_11_0_arm64 --target "$T/hcd-deps" pulp anthropic

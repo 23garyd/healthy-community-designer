@@ -43,14 +43,18 @@ QGIS lock-in and will face the same rewrite again when a web version is needed
 (SOW §5.1). This is enforced in CI by `packages/hcd-core/tests/test_no_qgis_import.py`
 — that test failing is not a nuisance, it is the guardrail doing its job.
 
-## Current state
+## Current state — M0 (foundations)
 
-Nothing is built yet. The only live work is:
+Code side of M0 is done; the remaining M0 exit items are non-code (SOW §10 Q8–Q12:
+licence split, IP, roles, disclosure; integration contract with Chris).
 
-- **[`spikes/001-parcel-feasibility/`](spikes/001-parcel-feasibility/)** — answers whether
-  parcels, buildings, roads, parks, and block-group demographics can actually be
-  assembled for a real candidate community. This is the test of **R1**, the highest-risk
-  assumption in the Tier 2 design. Run this before writing a line of `hcd-core`.
+| Decision | Outcome |
+|---|---|
+| [0004](docs/decisions/0004-pilot-selection.md) | **Pilot: Springfield, MA — North End.** R1 retired for states with a statewide parcel aggregator. |
+| [0005](docs/decisions/0005-qgis-python-deps.md) | QGIS 3.44 bundles the whole M1 stack; pandana/pulp/anthropic side-loaded. |
+| [0006](docs/decisions/0006-platform-targets.md) | QGIS 3.44 LTR (primary) + 4.2 LTR (forward); Python 3.12. |
+
+Next: M1 — `hcd-core` skeleton and data providers. Work queue: [`docs/backlog.md`](docs/backlog.md).
 
 ## Setup
 
@@ -63,8 +67,20 @@ conda env create -f environment.yml && conda activate hcd
 cp .env.example .env    # then fill in CENSUS_API_KEY
 set -a; source .env; set +a
 
-# 3. run the spike
-jupyter lab spikes/001-parcel-feasibility/parcel_feasibility_spike.ipynb
+# 3. core package + checks (what CI runs)
+pip install -e "packages/hcd-core[dev]"
+pytest packages/hcd-core/tests -q && ruff check packages/
+```
+
+### QGIS (plugin work, M3+)
+
+Install **QGIS 3.44 LTR from the official installer** at qgis.org — not Homebrew, not
+older "PR" builds (decision 0006). Then, on macOS / Apple Silicon:
+
+```bash
+bash scripts/install_qgis_deps.sh        # side-loads pandana, pulp, anthropic (decision 0005)
+# restart QGIS, then in its Python console:
+exec(open('scripts/qgis_env_check.py').read())   # use the absolute path
 ```
 
 ## Secrets

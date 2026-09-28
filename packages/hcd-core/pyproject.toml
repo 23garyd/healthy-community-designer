@@ -7,7 +7,7 @@ name = "hcd-core"
 version = "0.0.0"
 description = "Healthy Community Designer — headless core. No QGIS dependency."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = [
   "geopandas>=1.0",
@@ -15,7 +15,7 @@ dependencies = [
   "pandas>=2.0",
   "numpy>=1.26",
   "requests>=2.31",
-  "pydantic>=2.0",
+  "pydantic>=2.13,<3",  # QGIS side-loads a pinned pair; see decision 0005
 ]
 
 [project.optional-dependencies]
@@ -26,4 +26,4 @@ packages = ["src/hcd_core"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
