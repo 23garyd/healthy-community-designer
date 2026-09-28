@@ -4,4 +4,15 @@ Headless Python library: data acquisition, analysis, scoring, optimisation, geom
 synthesis, validation. **No QGIS import, ever** — see
 [decision 0001](../../docs/decisions/0001-headless-core.md).
 
-Empty scaffold. Build starts at M1, after spike 001 returns a verdict on R1.
+```
+hcd_core/
+  models/study_area.py     StudyArea + configured pilot sites, resolve_study_area()
+  data/base.py             DataProvider ABC (cache + fail-visibly), LayerResult
+  data/cache.py            on-disk versioned cache (GeoParquet, pickle fallback)
+  data/provenance.py       Provenance record carried by every layer
+  data/http.py             arcgis_query (paginated), overpass (3 mirrors)
+  data/providers/          parcels, buildings, osm (ped network), parks, acs
+  describe.py              describe_community → CommunityProfile
+```
+
+Tests are fully offline (`tests/conftest.py` blocks real HTTP).

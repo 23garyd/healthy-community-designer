@@ -20,7 +20,8 @@ Six criteria, defaults from SOW §6:
 A parcel is a candidate for acquisition only if it passes **all** of:
 
 1. **Not occupied housing.** Exclude any parcel with a residential land-use code
-   (MassGIS DOR 101–109, 111–125, 013, 031; NYS RPS 2xx, 411, 481–483) **and** a building
+   (MassGIS DOR 101–109, 111–125, 013, 031, 970 housing authority; NYS RPS 2xx, 411,
+   481–483) **and** a building
    footprint ≥40 m² covering it, unless the parcel is coded vacant. This applies to
    publicly owned parcels too: housing-authority stock is housing.
 2. **Not flagged by the improvement-ratio clause alone.** A low building/total value ratio
@@ -28,6 +29,19 @@ A parcel is a candidate for acquisition only if it passes **all** of:
    disinvested neighbourhood low values describe occupied homes.
 3. **Public ownership established by whole-word owner match**, with decedent estates
    ("ESTATE OF …") and companies (LLC/INC/CORP) excluded before matching.
+4. **Unbuilt.** No building ≥40 m² with ≥50% of its footprint on the parcel. Public
+   ownership makes *land* a candidate, not a school, hospital or fire station in use.
+   *(Added at M1 — proposed, confirm before D3 is published.)*
+5. **Not already a park.** Exclude parcels ≥50% covered by an existing (baseline) park;
+   converting a park into a park adds no greenspace. *(Added at M1.)*
+
+If building or park data is unavailable, 4 and 5 are unknown and the parcel is treated
+as not acquirable (fail closed).
+
+The first full `hcd describe` run (Springfield, 2026-09-28) before exclusions 4–5 and the
+970 code: 228 "acquirable" parcels / 64.5 ha, of which 37.1 ha (9 parcels, mostly Van
+Horn Park conservation land) were existing parks and a 3.8 ha Springfield Housing
+Authority parcel passed as land.
 
 Spike 001 measured the effect: 3.3% (Springfield) / 2.5% (Syracuse) of the naive
 "acquirable" set was occupied housing; 9/73 and 10/194 "public" flags were private owners.

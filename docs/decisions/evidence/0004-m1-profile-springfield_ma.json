@@ -1,0 +1,172 @@
+{
+  "study_area": {
+    "key": "springfield_ma",
+    "label": "Springfield, MA \u2014 North End (Brightwood / Memorial Square)",
+    "centre": [
+      -72.5975,
+      42.1265
+    ],
+    "radius_m": 1200,
+    "area_km2": 4.52,
+    "crs": "EPSG:26986"
+  },
+  "layers": {
+    "buildings": {
+      "n": 4331,
+      "per_km2": 957.0,
+      "footprint_ha": 58.1,
+      "footprint_pct_of_area": 12.9
+    },
+    "parks": {
+      "baseline_source": "osm",
+      "n": 15,
+      "ha": 72.33,
+      "pct_of_area": 16.0,
+      "named": [
+        "Atwater Park",
+        "Brunton Park",
+        "Calhoun Park",
+        "Dana Park",
+        "John A. Sullivan Park",
+        "Lincoln Street School Playground",
+        "Thomas St. Playground",
+        "Van Horn Park"
+      ]
+    },
+    "parcels": {
+      "n": 2774,
+      "total_ha": 364.5,
+      "median_m2": 558.0,
+      "land_use_pct_area": {
+        "residential": 46.0,
+        "exempt / public": 35.8,
+        "commercial": 11.9,
+        "vacant": 4.4,
+        "industrial": 1.4,
+        "mixed use": 0.5
+      },
+      "n_public_owned": 64,
+      "n_vacant": 181,
+      "n_occupied_housing": 2302,
+      "n_existing_park": 18,
+      "n_acquirable": 188,
+      "acquirable_ha": 16.5,
+      "n_review_candidates": 44,
+      "assess_year": "2026"
+    },
+    "ped_network": {
+      "n_ways": 996,
+      "km": 120.9,
+      "km_by_highway": {
+        "residential": 38.54,
+        "footway": 32.85,
+        "service": 27.74,
+        "secondary": 17.48,
+        "tertiary": 4.15,
+        "unclassified": 0.1
+      }
+    },
+    "demographics": {
+      "n_block_groups": 17,
+      "acs_year": 2024,
+      "pop_total_intersecting_bgs": 18473,
+      "pct_poverty_popweighted": 26.1,
+      "pct_no_vehicle_popweighted": 19.1,
+      "pct_renter_popweighted": 53.8,
+      "pct_poc_popweighted": 68.9,
+      "pct_under_18_popweighted": 25.4,
+      "pct_over_65_popweighted": 13.6
+    },
+    "park_access": {
+      "method": "Euclidean 400 m buffer \u2014 upper bound ('at best')",
+      "pop_in_study_area": 10214,
+      "pop_within_400m": 9645,
+      "pct_within_400m_at_best": 94.4,
+      "pop_outside_400m_at_least": 569
+    }
+  },
+  "gaps": [],
+  "caveats": [
+    "Park access uses Euclidean buffers: an upper bound until M2 network walk-sheds. Quote as 'at best'.",
+    "Planning-level screening data, not survey-grade. See positional_accuracy_m per layer in provenance."
+  ],
+  "provenance": [
+    {
+      "layer": "buildings",
+      "source": "Overture Maps buildings 2026-09-23.1",
+      "url": "s3://overturemaps-us-west-2/release/2026-09-23.1/theme=buildings/type=building/*",
+      "vintage": "2026-09-23.1",
+      "licence": "ODbL 1.0 / CDLA-Permissive-2.0 (per-feature sources)",
+      "positional_accuracy_m": 3.0,
+      "n_features": 4331,
+      "study_area": "springfield_ma",
+      "notes": [],
+      "fetched_utc": "2026-09-28T07:25:34Z",
+      "from_cache": true
+    },
+    {
+      "layer": "parks",
+      "source": "OSM leisure={park,garden,nature_reserve,recreation_ground,playground} + TPL ParkServe",
+      "url": "https://server7.tplgis.org/arcgis7/rest/services/ParkServe/ParkServe_Shareable/MapServer/0",
+      "vintage": "OSM live / ParkServe current",
+      "licence": "OSM ODbL 1.0; ParkServe shareable terms",
+      "positional_accuracy_m": 10.0,
+      "n_features": 66,
+      "study_area": "springfield_ma",
+      "notes": [
+        "fetched to 800 m beyond the study area; areas below are inside the study area only",
+        "osm: 45 polygons, 72.33 ha (dissolved)",
+        "parkserve: 21 polygons, 67.29 ha (dissolved)",
+        "OSM vs ParkServe disagreement 7%",
+        "baseline for analysis: osm"
+      ],
+      "fetched_utc": "2026-09-28T07:28:36Z",
+      "from_cache": true
+    },
+    {
+      "layer": "parcels",
+      "source": "MassGIS Level 3 Standardised Assessors' Parcels",
+      "url": "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0",
+      "vintage": "FY per municipality (see assess_year)",
+      "licence": "Public domain (Commonwealth of Massachusetts)",
+      "positional_accuracy_m": 3.0,
+      "n_features": 2774,
+      "study_area": "springfield_ma",
+      "notes": [
+        "118 non-FEE polygons (ROW/water/condo) kept but not acquirable",
+        "occupancy from Overture Maps buildings 2026-09-23.1",
+        "existing parks from OSM leisure={park,garden,nature_reserve,recreation_ground,playground} + TPL ParkServe"
+      ],
+      "fetched_utc": "2026-09-28T07:36:34Z",
+      "from_cache": false
+    },
+    {
+      "layer": "ped_network",
+      "source": "OpenStreetMap via Overpass",
+      "url": "https://overpass-api.de/api/interpreter",
+      "vintage": "live (2026-09-28T07:26:31Z)",
+      "licence": "ODbL 1.0",
+      "positional_accuracy_m": 10.0,
+      "n_features": 996,
+      "study_area": "springfield_ma",
+      "notes": [
+        "17 components; largest 95.6% of nodes"
+      ],
+      "fetched_utc": "2026-09-28T07:28:36Z",
+      "from_cache": true
+    },
+    {
+      "layer": "demographics",
+      "source": "ACS 2024 5-year (block group) + TIGER/Line 2024 BG",
+      "url": "https://api.census.gov/data/2024/acs/acs5",
+      "vintage": "ACS 2020\u20132024",
+      "licence": "Public domain (US Census Bureau)",
+      "positional_accuracy_m": null,
+      "n_features": 17,
+      "study_area": "springfield_ma",
+      "notes": [],
+      "fetched_utc": "2026-09-28T07:28:41Z",
+      "from_cache": true
+    }
+  ]
+}

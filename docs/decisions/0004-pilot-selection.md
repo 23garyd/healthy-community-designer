@@ -55,3 +55,49 @@ indefensible demo.
 - Parks provider: explicit park definition; report ParkServe/OSM disagreement.
 - D3 criterion 4: explicit occupancy exclusion before M2 (done in `docs/criteria-spec.md`).
 - All proximity figures quoted as "at best" until network walk-sheds exist (I-91 / I-81).
+
+## Addendum — M1 re-measurement (2026-09-28) · ⚠️ "Why Springfield" needs review
+
+**Status of this addendum:** finding recorded; the decision above is *not* changed here.
+Re-open it before M2 work is committed to one site.
+
+The first `hcd-core` run (`describe_community`, buildings excluded) re-measured park
+access with two corrections to the spike's method:
+
+1. **Block groups clipped to the study circle.** The spike weighted *whole* intersecting
+   block groups — ~52% of their area lies outside the 1.2 km circle, where no parks had
+   been fetched — so those residents were counted as unserved. Population is now
+   apportioned by area inside the circle.
+2. **Parks fetched 800 m beyond the circle,** so edge residents are credited with parks
+   just outside it.
+
+Euclidean 400 m coverage, upper bound, by minimum park size (dissolved polygons):
+
+| Parks counted | Springfield OSM | Springfield ParkServe | Syracuse OSM | Syracuse ParkServe |
+|---|---|---|---|---|
+| any size | 94.4% | 94.1% | 99.9% | 85.2% |
+| ≥ 0.1 ha (pocket) | 93.3% | 94.1% | 95.6% | 85.2% |
+| ≥ 0.5 ha | 93.3% | 93.0% | 57.9% | 52.2% |
+| ≥ 2 ha (neighbourhood) | 69.6% | 73.0% | 15.5% | 9.7% |
+
+Reproducing the spike's method on the same data gives 68.2% / 69.2% for Springfield, so
+the 69.0% above was the edge artefact, not a deficit.
+
+Population-weighted vulnerability (ACS 2020–2024, intersecting block groups):
+
+| | Springfield | Syracuse |
+|---|---|---|
+| poverty | 26.1% | 37.7% |
+| no vehicle | 19.1% | 33.0% |
+| renter (R7 proxy) | 53.8% | 71.3% |
+
+**What this means for the decision:** the "Springfield has more need" premise does not
+survive the corrected method. With any meaningful park-size floor, Syracuse is much further
+from access and scores worse on every vulnerability indicator. Its supply advantage (214
+vs 60 assemblies) is unchanged. Springfield's advantages still stand: its parks layer
+passes (OSM/ParkServe disagree by 7%, while Syracuse is at 52% and fails the ≤50% gate),
+and it passes all four core layers.
+
+Recommended before M2: decide the park-size floor for criterion 1 (it drives the result
+more than anything else here), then re-run with network walk-sheds and choose the site
+again. Evidence: `evidence/0004-m1-profile-*.json`.
