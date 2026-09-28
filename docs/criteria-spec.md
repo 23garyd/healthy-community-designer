@@ -15,6 +15,12 @@ Six criteria, defaults from SOW §6:
 | 5 | Connectivity & network integration | 10% | feasibility |
 | 6 | Ecological & design viability | 10% | feasibility |
 
+## Criterion 1 — minimum park size
+
+A park counts toward access only if its dissolved footprint is ≥0.5 ha
+([decision 0007](decisions/0007-min-park-size.md)); assembled sites below 0.5 ha are not
+counted as supply. Tot-lots and gardens are reported, not counted.
+
 ## Criterion 4 — hard exclusions (decided before M2; decision 0004)
 
 A parcel is a candidate for acquisition only if it passes **all** of:
@@ -31,9 +37,11 @@ A parcel is a candidate for acquisition only if it passes **all** of:
    ("ESTATE OF …") and companies (LLC/INC/CORP) excluded before matching.
 4. **Unbuilt.** No building ≥40 m² with ≥50% of its footprint on the parcel. Public
    ownership makes *land* a candidate, not a school, hospital or fire station in use.
-   *(Added at M1 — proposed, confirm before D3 is published.)*
-5. **Not already a park.** Exclude parcels ≥50% covered by an existing (baseline) park;
-   converting a park into a park adds no greenspace. *(Added at M1.)*
+   *(Added at M1; confirmed by Gary 2026-09-28.)*
+5. **Not already a park or protected open space.** Exclude parcels ≥50% covered by an
+   existing (baseline) park, coded as protected open space (MassGIS 932; NYS RPS 590,
+   96x, 97x), or owned by a parks department. Converting a park into a park adds no
+   greenspace. *(Added at M1; confirmed by Gary 2026-09-28.)*
 
 If building or park data is unavailable, 4 and 5 are unknown and the parcel is treated
 as not acquirable (fail closed).

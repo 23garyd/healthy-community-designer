@@ -1,6 +1,7 @@
 # 0004 · Year 1 pilot: Springfield, MA — North End; R1 retired conditionally
 
-**Status:** accepted · **Date:** 2026-08-20, verified 2026-09-28 · **Source:** SOW §3, §6, §9 (R1, R2, R7), §10 Q7
+**Status:** superseded in part by [0008](0008-pilot-reselection.md) (pilot is now
+Syracuse); R1 finding stands · **Date:** 2026-08-20, verified 2026-09-28 · **Source:** SOW §3, §6, §9 (R1, R2, R7), §10 Q7
 **Evidence:** spike 001 (`out/results.json`, `out/scorecard.csv`, `out/verify_outputs.json`) —
 spike deleted after this record; outputs summarised below. Endpoint notes live in the
 project space (`Spike001_ParcelFeasibility_Endpoints.md`).
@@ -60,6 +61,9 @@ indefensible demo.
 
 **Status of this addendum:** finding recorded; the decision above is *not* changed here.
 Re-open it before M2 work is committed to one site.
+
+**Follow-up:** park floor set to 0.5 ha in [0007](0007-min-park-size.md); the full
+comparison and options are in [0008](0008-pilot-reselection.md) (proposed).
 
 The first `hcd-core` run (`describe_community`, buildings excluded) re-measured park
 access with two corrections to the spike's method:

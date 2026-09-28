@@ -1,160 +1,181 @@
 {
- "study_area": {
-  "key": "syracuse_ny",
-  "label": "Syracuse, NY \u2014 Near Westside / Southwest",
-  "centre": [
-   -76.167,
-   43.0405
+  "study_area": {
+    "key": "syracuse_ny",
+    "label": "Syracuse, NY \u2014 Near Westside / Southwest",
+    "centre": [
+      -76.167,
+      43.0405
+    ],
+    "radius_m": 1200,
+    "area_km2": 4.52,
+    "crs": "EPSG:26918"
+  },
+  "layers": {
+    "buildings": {
+      "n": 3652,
+      "per_km2": 807.0,
+      "footprint_ha": 79.2,
+      "footprint_pct_of_area": 17.5
+    },
+    "parks": {
+      "baseline_source": "osm",
+      "n": 41,
+      "ha": 9.34,
+      "pct_of_area": 2.1,
+      "named": [
+        "Bitternut Collective Permaculture Kitchen Garden",
+        "Burnet Park",
+        "Grace and Messena Park",
+        "Leavenworth Park",
+        "Lipe Art Park",
+        "Merry Widow Park",
+        "Onondaga Geddes Playlot",
+        "Peace Garden",
+        "Performance Park",
+        "Skiddy Park",
+        "Spirit of Jubilee Park",
+        "Ward Bakery Park"
+      ]
+    },
+    "parcels": {
+      "n": 3686,
+      "total_ha": 410.5,
+      "median_m2": 490.0,
+      "land_use_pct_area": {
+        "residential": 30.6,
+        "commercial": 24.5,
+        "vacant": 16.7,
+        "wild / forest / parks": 13.9,
+        "community services": 8.4,
+        "industrial": 2.9,
+        "public services": 2.8,
+        "recreation": 0.2,
+        "unknown": 0.0
+      },
+      "n_public_owned": 186,
+      "n_vacant": 947,
+      "n_occupied_housing": 2343,
+      "n_existing_park": 21,
+      "n_acquirable": 824,
+      "acquirable_ha": 47.16,
+      "n_review_candidates": 177,
+      "assess_year": "2025"
+    },
+    "ped_network": {
+      "n_ways": 881,
+      "km": 115.7,
+      "km_by_highway": {
+        "residential": 45.15,
+        "service": 26.91,
+        "footway": 11.89,
+        "secondary": 11.08,
+        "tertiary": 10.56,
+        "unclassified": 6.89,
+        "cycleway": 2.51,
+        "pedestrian": 0.33
+      }
+    },
+    "demographics": {
+      "n_block_groups": 18,
+      "acs_year": 2024,
+      "pop_total_intersecting_bgs": 20576,
+      "pct_poverty_popweighted": 37.7,
+      "pct_no_vehicle_popweighted": 33.0,
+      "pct_renter_popweighted": 71.3,
+      "pct_poc_popweighted": 64.1,
+      "pct_under_18_popweighted": 28.5,
+      "pct_over_65_popweighted": 9.1
+    },
+    "park_access": {
+      "method": "Euclidean 400 m buffer \u2014 upper bound ('at best')",
+      "pop_in_study_area": 10915,
+      "pop_within_400m": 10908,
+      "pct_within_400m_at_best": 99.9,
+      "pop_outside_400m_at_least": 7
+    }
+  },
+  "gaps": [],
+  "caveats": [
+    "Park access uses Euclidean buffers: an upper bound until M2 network walk-sheds. Quote as 'at best'.",
+    "Planning-level screening data, not survey-grade. See positional_accuracy_m per layer in provenance."
   ],
-  "radius_m": 1200,
-  "area_km2": 4.52,
-  "crs": "EPSG:26918"
- },
- "layers": {
-  "parcels": {
-   "n": 3686,
-   "total_ha": 410.5,
-   "median_m2": 490.0,
-   "land_use_pct_area": {
-    "residential": 30.6,
-    "commercial": 24.5,
-    "vacant": 16.7,
-    "wild / forest / parks": 13.9,
-    "community services": 8.4,
-    "industrial": 2.9,
-    "public services": 2.8,
-    "recreation": 0.2,
-    "unknown": 0.0
-   },
-   "n_public_owned": 186,
-   "n_vacant": 947,
-   "n_occupied_housing": null,
-   "n_acquirable": 0,
-   "acquirable_ha": 0.0,
-   "n_review_candidates": 0,
-   "assess_year": "2025"
-  },
-  "ped_network": {
-   "n_ways": 883,
-   "km": 115.7,
-   "km_by_highway": {
-    "residential": 45.15,
-    "service": 26.95,
-    "footway": 11.89,
-    "secondary": 11.08,
-    "tertiary": 10.56,
-    "unclassified": 6.89,
-    "cycleway": 2.51,
-    "pedestrian": 0.33
-   }
-  },
-  "parks": {
-   "baseline_source": "osm",
-   "n": 41,
-   "ha": 9.34,
-   "pct_of_area": 2.1,
-   "named": [
-    "Bitternut Collective Permaculture Kitchen Garden",
-    "Burnet Park",
-    "Grace and Messena Park",
-    "Leavenworth Park",
-    "Lipe Art Park",
-    "Merry Widow Park",
-    "Onondaga Geddes Playlot",
-    "Peace Garden",
-    "Performance Park",
-    "Skiddy Park",
-    "Spirit of Jubilee Park",
-    "Ward Bakery Park"
-   ]
-  },
-  "demographics": {
-   "n_block_groups": 18,
-   "acs_year": 2024,
-   "pop_total_intersecting_bgs": 20576,
-   "pct_poverty_popweighted": 37.7,
-   "pct_no_vehicle_popweighted": 33.0,
-   "pct_renter_popweighted": 71.3,
-   "pct_poc_popweighted": 64.1,
-   "pct_under_18_popweighted": 28.5,
-   "pct_over_65_popweighted": 9.1
-  },
-  "park_access": {
-   "method": "Euclidean 400 m buffer \u2014 upper bound ('at best')",
-   "pop_in_study_area": 10915,
-   "pop_within_400m": 10908,
-   "pct_within_400m_at_best": 99.9,
-   "pop_outside_400m_at_least": 7
-  }
- },
- "gaps": [],
- "caveats": [
-  "Occupancy unknown \u2014 acquirable counts are fail-closed (zero where buildings were unavailable).",
-  "Park access uses Euclidean buffers: an upper bound until M2 network walk-sheds. Quote as 'at best'.",
-  "Planning-level screening data, not survey-grade. See positional_accuracy_m per layer in provenance."
- ],
- "provenance": [
-  {
-   "layer": "parcels",
-   "source": "NYS Tax Parcels Public (NYS ITS GIS Program Office)",
-   "url": "https://services6.arcgis.com/EbVsqZ18sv1kVJ3k/arcgis/rest/services/NYS_Tax_Parcels_Public/FeatureServer/1",
-   "vintage": "annual publication (see assess_year)",
-   "licence": "Public / open (participating counties only)",
-   "positional_accuracy_m": 5.0,
-   "n_features": 3686,
-   "study_area": "syracuse_ny",
-   "notes": [
-    "occupancy UNKNOWN \u2014 no buildings provider configured"
-   ],
-   "fetched_utc": "2026-09-28T07:15:36Z",
-   "from_cache": false
-  },
-  {
-   "layer": "ped_network",
-   "source": "OpenStreetMap via Overpass",
-   "url": "https://overpass-api.de/api/interpreter",
-   "vintage": "live (2026-09-28T07:14:20Z)",
-   "licence": "ODbL 1.0",
-   "positional_accuracy_m": 10.0,
-   "n_features": 883,
-   "study_area": "syracuse_ny",
-   "notes": [
-    "22 components; largest 93.1% of nodes"
-   ],
-   "fetched_utc": "2026-09-28T07:15:40Z",
-   "from_cache": false
-  },
-  {
-   "layer": "parks",
-   "source": "OSM leisure={park,garden,nature_reserve,recreation_ground,playground} + TPL ParkServe",
-   "url": "https://server7.tplgis.org/arcgis7/rest/services/ParkServe/ParkServe_Shareable/MapServer/0",
-   "vintage": "OSM live / ParkServe current",
-   "licence": "OSM ODbL 1.0; ParkServe shareable terms",
-   "positional_accuracy_m": 10.0,
-   "n_features": 105,
-   "study_area": "syracuse_ny",
-   "notes": [
-    "fetched to 800 m beyond the study area; areas below are inside the study area only",
-    "osm: 86 polygons, 9.34 ha (dissolved)",
-    "parkserve: 19 polygons, 4.50 ha (dissolved)",
-    "OSM vs ParkServe disagreement 52% \u2014 EXCEEDS 50% threshold",
-    "baseline for analysis: osm"
-   ],
-   "fetched_utc": "2026-09-28T07:15:40Z",
-   "from_cache": false
-  },
-  {
-   "layer": "demographics",
-   "source": "ACS 2024 5-year (block group) + TIGER/Line 2024 BG",
-   "url": "https://api.census.gov/data/2024/acs/acs5",
-   "vintage": "ACS 2020\u20132024",
-   "licence": "Public domain (US Census Bureau)",
-   "positional_accuracy_m": null,
-   "n_features": 18,
-   "study_area": "syracuse_ny",
-   "notes": [],
-   "fetched_utc": "2026-09-28T07:15:48Z",
-   "from_cache": false
-  }
- ]
+  "provenance": [
+    {
+      "layer": "buildings",
+      "source": "Overture Maps buildings 2026-09-23.1",
+      "url": "s3://overturemaps-us-west-2/release/2026-09-23.1/theme=buildings/type=building/*",
+      "vintage": "2026-09-23.1",
+      "licence": "ODbL 1.0 / CDLA-Permissive-2.0 (per-feature sources)",
+      "positional_accuracy_m": 3.0,
+      "n_features": 3652,
+      "study_area": "syracuse_ny",
+      "notes": [],
+      "fetched_utc": "2026-09-28T07:40:04Z",
+      "from_cache": false
+    },
+    {
+      "layer": "parks",
+      "source": "OSM leisure={park,garden,nature_reserve,recreation_ground,playground} + TPL ParkServe",
+      "url": "https://server7.tplgis.org/arcgis7/rest/services/ParkServe/ParkServe_Shareable/MapServer/0",
+      "vintage": "OSM live / ParkServe current",
+      "licence": "OSM ODbL 1.0; ParkServe shareable terms",
+      "positional_accuracy_m": 10.0,
+      "n_features": 105,
+      "study_area": "syracuse_ny",
+      "notes": [
+        "fetched to 800 m beyond the study area; areas below are inside the study area only",
+        "osm: 86 polygons, 9.34 ha (dissolved)",
+        "parkserve: 19 polygons, 4.50 ha (dissolved)",
+        "OSM vs ParkServe disagreement 52% \u2014 EXCEEDS 50% threshold",
+        "baseline for analysis: osm"
+      ],
+      "fetched_utc": "2026-09-28T07:42:20Z",
+      "from_cache": false
+    },
+    {
+      "layer": "parcels",
+      "source": "NYS Tax Parcels Public (NYS ITS GIS Program Office)",
+      "url": "https://services6.arcgis.com/EbVsqZ18sv1kVJ3k/arcgis/rest/services/NYS_Tax_Parcels_Public/FeatureServer/1",
+      "vintage": "annual publication (see assess_year)",
+      "licence": "Public / open (participating counties only)",
+      "positional_accuracy_m": 5.0,
+      "n_features": 3686,
+      "study_area": "syracuse_ny",
+      "notes": [
+        "occupancy from Overture Maps buildings 2026-09-23.1",
+        "existing parks from OSM leisure={park,garden,nature_reserve,recreation_ground,playground} + TPL ParkServe"
+      ],
+      "fetched_utc": "2026-09-28T07:47:08Z",
+      "from_cache": false
+    },
+    {
+      "layer": "ped_network",
+      "source": "OpenStreetMap via Overpass",
+      "url": "https://overpass.kumi.systems/api/interpreter",
+      "vintage": "live (2026-07-28T02:16:18Z)",
+      "licence": "ODbL 1.0",
+      "positional_accuracy_m": 10.0,
+      "n_features": 881,
+      "study_area": "syracuse_ny",
+      "notes": [
+        "served by fallback mirror https://overpass.kumi.systems/api/interpreter",
+        "22 components; largest 93.1% of nodes"
+      ],
+      "fetched_utc": "2026-09-28T07:48:52Z",
+      "from_cache": false
+    },
+    {
+      "layer": "demographics",
+      "source": "ACS 2024 5-year (block group) + TIGER/Line 2024 BG",
+      "url": "https://api.census.gov/data/2024/acs/acs5",
+      "vintage": "ACS 2020\u20132024",
+      "licence": "Public domain (US Census Bureau)",
+      "positional_accuracy_m": null,
+      "n_features": 18,
+      "study_area": "syracuse_ny",
+      "notes": [],
+      "fetched_utc": "2026-09-28T07:48:53Z",
+      "from_cache": false
+    }
+  ]
 }
