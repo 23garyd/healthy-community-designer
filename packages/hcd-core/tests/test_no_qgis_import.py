@@ -12,7 +12,7 @@ FORBIDDEN = ("qgis", "PyQt5", "PyQt6", "processing")
 
 def test_import_pulls_in_no_qgis():
     code = (
-        "import sys, hcd_core;"
+        "import sys, hcd_core, hcd_core.describe, hcd_core.data.providers;"
         "bad=[m for m in sys.modules if m.split('.')[0] in "
         f"{FORBIDDEN!r}];"
         "print(','.join(sorted(bad)))"

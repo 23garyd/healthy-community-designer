@@ -20,8 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install hcd-core (no QGIS present)
-        run: pip install -e packages/hcd-core[dev]
+      - name: Install hcd-core + hcd-cli (no QGIS present)
+        run: pip install -e "packages/hcd-core[dev]" -e packages/hcd-cli
       - name: Static import lint
         run: |
           if grep -rnE '^\s*(import|from)\s+(qgis|PyQt5|PyQt6|processing)\b' \
@@ -30,8 +30,8 @@ jobs:
             exit 1
           fi
           echo "no QGIS imports in hcd-core"
-      - name: Runtime guard test
-        run: pytest packages/hcd-core/tests -q
+      - name: Tests (runtime guard + offline provider/describe/CLI suite)
+        run: pytest packages/hcd-core/tests packages/hcd-cli/tests -q
 
   lint:
     name: ruff

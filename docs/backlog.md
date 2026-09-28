@@ -4,29 +4,48 @@ Carried from M0 spikes. Move items into issues once the repo is on GitHub.
 
 ## M1 — data & core skeleton
 
-- [ ] **Parcels provider — public-owner matching.** Word-boundary regex; exclude
+- [x] **Parcels provider — public-owner matching.** Word-boundary regex; exclude
       `ESTATE OF`, `LLC`, `INC`, `CORP` before matching. Regression cases from spike 001:
       "RIOS LAURA E ESTATE OF", "BROWN JASON D & MARINEUSA P", "GUAMAN CASTRO MARIA TRANSITO",
       "MUSARA USA LLC" → private; "SPRINGFIELD CITY OF", "SYR HOUSING AUTHORITY",
       "PEOPLE OF THE STATE OF NY" → public. (0004)
-- [ ] **Parcels provider — occupancy flag.** Residential use code × building footprint
+- [x] **Parcels provider — occupancy flag.** Residential use code × building footprint
       ≥40 m² (≥50% of the building on the parcel); expose `is_occupied_housing`. Needs the
       buildings provider. (D3 criterion 4)
 - [ ] **Parcels provider — MassGIS non-fee polygons.** Only 81.8% of Springfield building
       area falls in FEE parcels vs 99.5% in Syracuse; check whether ROW/condo/`POLY_TYPE`
       handling drops real parcels.
-- [ ] **Parks provider — explicit definition.** Include `leisure=park|garden|nature_reserve|
+- [x] **Parks provider — explicit definition.** Include `leisure=park|garden|nature_reserve|
       recreation_ground|playground`; exclude `landuse=grass`; report ParkServe vs OSM
       disagreement in provenance rather than silently picking the larger. (0004)
-- [ ] **ArcGIS pagination** — keep the spike's rule: always paginate, stable `orderByFields`,
+- [x] **ArcGIS pagination** — keep the spike's rule: always paginate, stable `orderByFields`,
       warn on `max_pages` truncation.
-- [ ] **Endpoint fallbacks** — Overpass three-mirror rotation; MassGIS legacy host has a bad
+- [x] **Endpoint fallbacks** — Overpass three-mirror rotation; MassGIS legacy host has a bad
       TLS cert, use the ArcGIS Online service.
-- [ ] **Provenance** — every provider returns `positional_accuracy_m` (MA 3 m, NY 5 m,
+- [x] **Provenance** — every provider returns `positional_accuracy_m` (MA 3 m, NY 5 m,
       parks 10 m) and a provenance record.
-- [ ] `describe_community` CLI end-to-end for Springfield North End (M1 exit).
+- [x] `describe_community` + `hcd describe` implemented; offline test suite green.
+- [ ] **Overture buildings over S3 are slow** (full-release footer scan: >3 min in the
+      Cowork VM). The pinned 2026-07-22.0 release was retired upstream; the provider now
+      falls back to the newest release and records it. Consider a per-release file index.
+- [x] **M1 exit — live run.** `hcd describe "Springfield, MA"` ran end-to-end with all
+      layers on 2026-09-28 (Gary's Mac). It exposed three criterion-4 gaps, now fixed:
+      existing parks counted as acquirable, in-use public facilities counted as
+      acquirable, and MassGIS 970 (housing authority) was not treated as housing.
+- [ ] Re-run after the parcels v2 fix and commit `sf.json` to `docs/decisions/evidence/`.
+- [ ] Confirm the new criterion 4 exclusions 4 (unbuilt) and 5 (not already a park) in
+      `criteria-spec.md` before D3 is published.
+- [ ] Verify pyarrow is bundled with QGIS 3.44 (add to `scripts/qgis_env_check.py`); the
+      cache falls back to pickle without it.
+- [ ] Assemblies (contiguous acquirable runs, 1 m sliver buffer, Polsby–Popper) — port
+      from spike 001 into `engine/geometry/dissolve.py` (M1/M2 boundary).
+- [ ] Place-name resolution beyond configured pilot sites (geocode → study area needs a
+      verified parcel backend per state; fail closed until then).
 
 ## M2 — analysis
+
+- [ ] **Re-open the pilot choice (0004 addendum).** Corrected coverage reverses the need
+      comparison. Decide criterion 1's minimum park size first, then re-run with walk-sheds.
 
 - [ ] Network walk-sheds; replace all Euclidean 400 m figures ("at best" until then).
 - [ ] pandana vs networkx for walk-sheds (pandana needs macOS 15+ on Apple Silicon — 0005).

@@ -54,7 +54,15 @@ licence split, IP, roles, disclosure; integration contract with Chris).
 | [0005](docs/decisions/0005-qgis-python-deps.md) | QGIS 3.44 bundles the whole M1 stack; pandana/pulp/anthropic side-loaded. |
 | [0006](docs/decisions/0006-platform-targets.md) | QGIS 3.44 LTR (primary) + 4.2 LTR (forward); Python 3.12. |
 
-Next: M1 — `hcd-core` skeleton and data providers. Work queue: [`docs/backlog.md`](docs/backlog.md).
+## M1 (in progress) — data & core skeleton
+
+`hcd-core` now has the data layer (`DataProvider`, on-disk versioned cache, provenance,
+ArcGIS pagination, Overpass mirror rotation), providers for parcels (MassGIS / NYS, with
+the criterion 4 exclusions), Overture buildings, OSM pedestrian network, parks (OSM +
+ParkServe cross-check) and ACS/TIGER demographics, plus `describe_community`.
+`hcd describe "Springfield, MA"` is the M1 exit command — see
+[`packages/hcd-cli`](packages/hcd-cli/README.md). Work queue:
+[`docs/backlog.md`](docs/backlog.md).
 
 ## Setup
 
@@ -68,8 +76,11 @@ cp .env.example .env    # then fill in CENSUS_API_KEY
 set -a; source .env; set +a
 
 # 3. core package + checks (what CI runs)
-pip install -e "packages/hcd-core[dev]"
-pytest packages/hcd-core/tests -q && ruff check packages/
+pip install -e "packages/hcd-core[dev]" -e packages/hcd-cli
+pytest packages/hcd-core/tests packages/hcd-cli/tests -q && ruff check packages/
+
+# 4. M1 exit: profile the pilot (needs network; cached under ~/.cache/hcd)
+hcd describe "Springfield, MA" --json out/springfield.json --gpkg out/springfield.gpkg
 ```
 
 ### QGIS (plugin work, M3+)

@@ -15,11 +15,17 @@ dependencies = [
   "pandas>=2.0",
   "numpy>=1.26",
   "requests>=2.31",
+  "pyproj>=3.6",
+  "pyogrio>=0.9",
+  "networkx>=3.2",
   "pydantic>=2.13,<3",  # QGIS side-loads a pinned pair; see decision 0005
 ]
+# Every runtime dependency above is bundled with QGIS 3.44 on macOS (decision 0005).
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+overture = ["duckdb>=1.0"]   # buildings provider; bundled with QGIS 3.44
+parquet = ["pyarrow>=15"]    # cache format; falls back to pickle without it
+dev = ["pytest>=8.0", "ruff>=0.6", "duckdb>=1.0", "pyarrow>=15"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hcd_core"]
@@ -27,3 +33,6 @@ packages = ["src/hcd_core"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["C408"]  # dict(...) rows read better in fixtures
