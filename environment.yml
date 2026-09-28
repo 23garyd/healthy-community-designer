@@ -1,7 +1,7 @@
 name: hcd
 channels: [conda-forge]
 dependencies:
-  - python=3.11
+  - python=3.12   # matches QGIS 3.44 LTR bundled Python (decision 0006)
   - geopandas>=1.0
   - shapely>=2.0
   - pandas>=2.0

@@ -1,0 +1,247 @@
+{
+  "when": "2026-09-28 02:36:05",
+  "qgis": "3.44.14-Solothurn",
+  "qt": "5.15.19",
+  "inside_qgis": true,
+  "python": "3.12.11",
+  "executable": "/Applications/QGIS.app/Contents/MacOS/QGIS",
+  "prefix": "/Applications/QGIS.app/Contents/Frameworks/",
+  "platform": "macOS-15.0.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "sys_path": [
+    "/Users/garyding/Library/Application Support/QGIS/hcd-override",
+    "/Applications/QGIS.app/Contents/Resources/qgis/python",
+    "/Users/garyding/Library/Application Support/QGIS/QGIS3/profiles/default/python",
+    "/Users/garyding/Library/Application Support/QGIS/QGIS3/profiles/default/python/plugins",
+    "/Applications/QGIS.app/Contents/Resources/qgis/python/plugins",
+    "/Applications/QGIS.app/Contents/Frameworks/lib/python312.zip",
+    "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12",
+    "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/lib-dynload",
+    "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages",
+    "/Users/garyding/Library/Application Support/QGIS/QGIS3/profiles/default/python",
+    "/Users/garyding/Library/Application Support/QGIS/hcd-deps",
+    "/Users/garyding/Library/Application Support/QGIS/QGIS3/profiles/default/python/plugins/HCMGIS/forms"
+  ],
+  "pythonhome": null,
+  "pythonpath": null,
+  "conda_prefix": null,
+  "hcd_override": [
+    "pydantic",
+    "pydantic-2.13.5.dist-info",
+    "pydantic_core",
+    "pydantic_core-2.46.5.dist-info"
+  ],
+  "modules": {
+    "numpy": {
+      "package": "numpy",
+      "milestone": "M1",
+      "ok": true,
+      "version": "2.5.2",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/numpy/__init__.py",
+      "ms": 0
+    },
+    "pandas": {
+      "package": "pandas",
+      "milestone": "M1",
+      "ok": true,
+      "version": "3.0.5",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/pandas/__init__.py",
+      "ms": 369
+    },
+    "shapely": {
+      "package": "shapely",
+      "milestone": "M1",
+      "ok": true,
+      "version": "2.1.2",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/shapely/__init__.py",
+      "ms": 0
+    },
+    "pyproj": {
+      "package": "pyproj",
+      "milestone": "M1",
+      "ok": true,
+      "version": "3.7.2",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/pyproj/__init__.py",
+      "ms": 0
+    },
+    "osgeo.gdal": {
+      "package": "gdal",
+      "milestone": "M1",
+      "ok": true,
+      "version": "3.13.3",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/osgeo/gdal.py",
+      "ms": 0
+    },
+    "pyogrio": {
+      "package": "pyogrio",
+      "milestone": "M1",
+      "ok": true,
+      "version": "0.13.0",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/pyogrio/__init__.py",
+      "ms": 31
+    },
+    "geopandas": {
+      "package": "geopandas",
+      "milestone": "M1",
+      "ok": true,
+      "version": "1.1.4",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/geopandas/__init__.py",
+      "ms": 0
+    },
+    "requests": {
+      "package": "requests",
+      "milestone": "M1",
+      "ok": true,
+      "version": "2.34.2",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/requests/__init__.py",
+      "ms": 0
+    },
+    "duckdb": {
+      "package": "duckdb",
+      "milestone": "M1",
+      "ok": true,
+      "version": "1.5.5",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/duckdb/__init__.py",
+      "ms": 108
+    },
+    "networkx": {
+      "package": "networkx",
+      "milestone": "M2",
+      "ok": true,
+      "version": "3.6.1",
+      "path": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/networkx/__init__.py",
+      "ms": 102
+    },
+    "pandana": {
+      "package": "pandana",
+      "milestone": "M2",
+      "ok": true,
+      "version": "0.8",
+      "path": "/Users/garyding/Library/Application Support/QGIS/hcd-deps/pandana/__init__.py",
+      "ms": 1140
+    },
+    "pulp": {
+      "package": "pulp",
+      "milestone": "M4",
+      "ok": true,
+      "version": "4.0.0",
+      "path": "/Users/garyding/Library/Application Support/QGIS/hcd-deps/pulp/__init__.py",
+      "ms": 421
+    },
+    "anthropic": {
+      "package": "anthropic",
+      "milestone": "M3",
+      "ok": true,
+      "version": "1.8.0",
+      "path": "/Users/garyding/Library/Application Support/QGIS/hcd-deps/anthropic/__init__.py",
+      "ms": 722
+    }
+  },
+  "shadowed": [
+    {
+      "package": "annotated_types",
+      "deps_version": "0.8.0",
+      "bundled_version": "0.8.0",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/annotated_types/__init__.py"
+    },
+    {
+      "package": "certifi",
+      "deps_version": "2026.7.22",
+      "bundled_version": "2026.7.22",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/certifi/__init__.py"
+    },
+    {
+      "package": "charset_normalizer",
+      "deps_version": "3.5.1",
+      "bundled_version": "3.4.9",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/charset_normalizer/__init__.py"
+    },
+    {
+      "package": "dateutil",
+      "deps_version": "?",
+      "bundled_version": "?",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/dateutil/__init__.py"
+    },
+    {
+      "package": "idna",
+      "deps_version": "3.20",
+      "bundled_version": "3.18",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/idna/__init__.py"
+    },
+    {
+      "package": "joblib",
+      "deps_version": "1.6.0",
+      "bundled_version": "1.5.3",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/joblib/__init__.py"
+    },
+    {
+      "package": "narwhals",
+      "deps_version": "2.26.0",
+      "bundled_version": "2.24.0",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/narwhals/__init__.py"
+    },
+    {
+      "package": "numpy",
+      "deps_version": "2.5.3",
+      "bundled_version": "2.5.2",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/numpy/__init__.py"
+    },
+    {
+      "package": "packaging",
+      "deps_version": "26.3",
+      "bundled_version": "26.3",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/packaging/__init__.py"
+    },
+    {
+      "package": "pandas",
+      "deps_version": "3.0.6",
+      "bundled_version": "3.0.5",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/pandas/__init__.py"
+    },
+    {
+      "package": "pydantic",
+      "deps_version": "2.13.5",
+      "bundled_version": "2.13.5",
+      "bundled_origin": "/Users/garyding/Library/Application Support/QGIS/hcd-override/pydantic/__init__.py"
+    },
+    {
+      "package": "pydantic_core",
+      "deps_version": "2.46.5",
+      "bundled_version": "2.46.5",
+      "bundled_origin": "/Users/garyding/Library/Application Support/QGIS/hcd-override/pydantic_core/__init__.py"
+    },
+    {
+      "package": "requests",
+      "deps_version": "2.34.2",
+      "bundled_version": "2.34.2",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/requests/__init__.py"
+    },
+    {
+      "package": "scipy",
+      "deps_version": "1.18.1",
+      "bundled_version": "1.18.0",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/scipy/__init__.py"
+    },
+    {
+      "package": "sklearn",
+      "deps_version": "?",
+      "bundled_version": "?",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/sklearn/__init__.py"
+    },
+    {
+      "package": "typing_inspection",
+      "deps_version": "0.4.4",
+      "bundled_version": "0.4.2",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/typing_inspection/__init__.py"
+    },
+    {
+      "package": "urllib3",
+      "deps_version": "2.8.0",
+      "bundled_version": "2.7.0",
+      "bundled_origin": "/Applications/QGIS.app/Contents/Frameworks/lib/python3.12/site-packages/urllib3/__init__.py"
+    }
+  ],
+  "missing": [],
+  "verdict": "ALL PRESENT",
+  "text": "========================================================================\nHCD env check \u00b7 QGIS 3.44.14-Solothurn \u00b7 Qt 5.15.19 \u00b7 Python 3.12.11 (arm64)\ninterpreter: /Applications/QGIS.app/Contents/MacOS/QGIS\n========================================================================\n \u2713 numpy        M1  2.5.2\n \u2713 pandas       M1  3.0.5\n \u2713 shapely      M1  2.1.2\n \u2713 pyproj       M1  3.7.2\n \u2713 osgeo.gdal   M1  3.13.3\n \u2713 pyogrio      M1  0.13.0\n \u2713 geopandas    M1  1.1.4\n \u2713 requests     M1  2.34.2\n \u2713 duckdb       M1  1.5.5\n \u2713 networkx     M2  3.6.1\n \u2713 pandana      M2  0.8\n \u2713 pulp         M4  4.0.0\n \u2713 anthropic    M3  1.8.0\n------------------------------------------------------------------------\nhcd-deps packages SHADOWED by QGIS's bundled copy (bundled wins):\n    annotated_types        bundled 0.8.0      hcd-deps 0.8.0\n    certifi                bundled 2026.7.22  hcd-deps 2026.7.22\n !! charset_normalizer     bundled 3.4.9      hcd-deps 3.5.1\n    dateutil               bundled ?          hcd-deps ?\n !! idna                   bundled 3.18       hcd-deps 3.20\n !! joblib                 bundled 1.5.3      hcd-deps 1.6.0\n !! narwhals               bundled 2.24.0     hcd-deps 2.26.0\n !! numpy                  bundled 2.5.2      hcd-deps 2.5.3\n    packaging              bundled 26.3       hcd-deps 26.3\n !! pandas                 bundled 3.0.5      hcd-deps 3.0.6\n    pydantic               bundled 2.13.5     hcd-deps 2.13.5\n    pydantic_core          bundled 2.46.5     hcd-deps 2.46.5\n    requests               bundled 2.34.2     hcd-deps 2.34.2\n !! scipy                  bundled 1.18.0     hcd-deps 1.18.1\n    sklearn                bundled ?          hcd-deps ?\n !! typing_inspection      bundled 0.4.2      hcd-deps 0.4.4\n !! urllib3                bundled 2.7.0      hcd-deps 2.8.0\n------------------------------------------------------------------------\nVERDICT: ALL PRESENT"
+}
