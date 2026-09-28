@@ -7,7 +7,7 @@ community from a place name.
 pip install -e "packages/hcd-core[overture,dev]" -e packages/hcd-cli
 set -a; source .env; set +a            # CENSUS_API_KEY
 hcd areas
-hcd describe "Springfield, MA" --json out/springfield.json --gpkg out/springfield.gpkg
+hcd describe "Syracuse, NY" --json out/syracuse.json --gpkg out/syracuse.gpkg
 ```
 
 Exit code is 0 when every layer loaded, 1 when the profile has gaps, 2 for an unknown

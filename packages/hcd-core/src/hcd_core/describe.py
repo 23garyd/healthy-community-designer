@@ -16,6 +16,7 @@ import pandas as pd
 
 from hcd_core.data.base import DataProvider, LayerResult, short_error
 from hcd_core.data.cache import DiskCache
+from hcd_core.data.provenance import Provenance
 from hcd_core.data.providers import (
     BuildingsProvider,
     DemographicsProvider,
@@ -24,11 +25,12 @@ from hcd_core.data.providers import (
     PedNetworkProvider,
 )
 from hcd_core.data.providers.acs import VULN_COLS
+from hcd_core.engine.geometry.assemble import assemble_sites, summarise_sites
 from hcd_core.models.study_area import StudyArea
+from hcd_core.params import MIN_PARK_HA, WALK_M_EUCLIDEAN
 
 log = logging.getLogger(__name__)
 
-WALK_M_EUCLIDEAN = 400  # upper bound until M2 network walk-sheds replace it
 
 
 @dataclass
@@ -141,8 +143,10 @@ def summarise_demographics(r: LayerResult) -> dict:
     return out
 
 
-def park_coverage(parks: gpd.GeoDataFrame, dem: gpd.GeoDataFrame, sa: StudyArea) -> dict:
-    """Share of population within 400 m (Euclidean) of a baseline park — an UPPER BOUND.
+def park_coverage(parks: gpd.GeoDataFrame, dem: gpd.GeoDataFrame, sa: StudyArea,
+                  min_park_ha: float = MIN_PARK_HA) -> dict:
+    """Share of population within 400 m (Euclidean) of a baseline park of at least
+    ``min_park_ha`` (decision 0007) — an UPPER BOUND. Any-size coverage is reported too.
 
     Population is apportioned by area within each block group (clipped to the study
     area), so a block group half inside the circle counts half its residents. Parks are
@@ -151,21 +155,35 @@ def park_coverage(parks: gpd.GeoDataFrame, dem: gpd.GeoDataFrame, sa: StudyArea)
     groups — ~half their area outside the circle, where no parks were fetched — which
     understated coverage. See docs/decisions/0004 addendum.)
     """
-    base = parks[parks["is_baseline"]].to_crs(sa.analysis_crs)
+    base = parks[parks["is_baseline"].astype(bool)].to_crs(sa.analysis_crs)
+    # Dissolve first: a park mapped as several touching polygons counts at full size.
+    parts = list(getattr(u := base.union_all(), "geoms", [u])) if len(base) else []
+    dissolved = gpd.GeoSeries(parts, crs=sa.analysis_crs)
+    big = dissolved[dissolved.area >= min_park_ha * 1e4]
     D = dem.to_crs(sa.analysis_crs).copy()
     circle = gpd.GeoSeries([sa.polygon], crs="EPSG:4326").to_crs(sa.analysis_crs).iloc[0]
     full_area = D.area
     D["geometry"] = D.intersection(circle)
     D["pop_in_area"] = D["pop_total"].fillna(0) * (D.area / full_area.replace(0, np.nan))
-    served = base.buffer(WALK_M_EUCLIDEAN).union_all() if len(base) else None
-    frac = D.geometry.apply(lambda g: g.intersection(served).area / g.area
-                            if served is not None and g.area else 0.0)
     pop = float(D["pop_in_area"].sum())
-    srv = float((D["pop_in_area"] * frac).sum())
+
+    def served_pop(parks_geoms: gpd.GeoSeries) -> float:
+        if len(parks_geoms) == 0:
+            return 0.0
+        served = parks_geoms.buffer(WALK_M_EUCLIDEAN).union_all()
+        frac = D.geometry.apply(lambda g: g.intersection(served).area / g.area
+                                if g.area else 0.0)
+        return float((D["pop_in_area"] * frac).sum())
+
+    srv_min, srv_any = served_pop(big), served_pop(dissolved)
+    pct = (lambda x: round(100 * x / pop, 1) if pop else None)
     return {"method": f"Euclidean {WALK_M_EUCLIDEAN} m buffer — upper bound ('at best')",
-            "pop_in_study_area": round(pop), "pop_within_400m": round(srv),
-            "pct_within_400m_at_best": round(100 * srv / pop, 1) if pop else None,
-            "pop_outside_400m_at_least": round(pop - srv)}
+            "min_park_ha": min_park_ha,
+            "pop_in_study_area": round(pop),
+            "pop_within_400m": round(srv_min),
+            "pct_within_400m_at_best": pct(srv_min),
+            "pop_outside_400m_at_least": round(pop - srv_min),
+            "pct_within_400m_any_size": pct(srv_any)}
 
 
 def describe_community(sa: StudyArea, providers: dict[str, DataProvider] | None = None
@@ -198,6 +216,21 @@ def describe_community(sa: StudyArea, providers: dict[str, DataProvider] | None 
                 prof.layers[name] = summarisers[name](r)
             except Exception as e:  # noqa: BLE001
                 prof.gaps.append({"layer": name, "reason": f"summary failed: {e}"})
+
+    p = results.get("parcels")
+    if p is not None and len(p.data):
+        try:
+            sites = assemble_sites(p.gdf, sa.analysis_crs).to_crs("EPSG:4326")
+            prov = Provenance(layer="sites", source="hcd-core assemble_sites (derived)",
+                              url="", vintage="derived from parcels",
+                              licence="derived", positional_accuracy_m=p.provenance
+                              .positional_accuracy_m, n_features=len(sites),
+                              study_area=sa.key)
+            prov.note(f"acquirable parcels unioned with sliver gap; min park {MIN_PARK_HA} ha")
+            results["sites"] = LayerResult(sites, prov)
+            prof.layers["sites"] = summarise_sites(sites)
+        except Exception as e:  # noqa: BLE001
+            prof.gaps.append({"layer": "sites", "reason": short_error(e)})
 
     if all(k in results and len(results[k].data) for k in ("parks", "demographics")):
         prof.layers["park_access"] = park_coverage(

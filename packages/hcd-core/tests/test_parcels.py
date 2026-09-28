@@ -70,7 +70,7 @@ def _parcels():
         dict(LOC_ID="city_school", OWNER1="SPRINGFIELD CITY OF", USE_CODE="934",
              POLY_TYPE="FEE", LAND_VAL=1, BLDG_VAL=9, TOTAL_VAL=10, FY=2026,
              geometry=sq(150, 0, 30)),
-        dict(LOC_ID="city_vacant", OWNER1="SPRINGFIELD CITY OF", USE_CODE="9320",
+        dict(LOC_ID="city_vacant", OWNER1="SPRINGFIELD CITY OF", USE_CODE="130",
              POLY_TYPE="FEE", LAND_VAL=5, BLDG_VAL=0, TOTAL_VAL=5, FY=2026,
              geometry=sq(190, 0, 30)),
     ])
@@ -134,7 +134,10 @@ def test_housing_authority_code_is_residential():
 
 def test_unknown_parks_fails_closed():
     p, prov = _derive(parks=False)
-    assert p["is_existing_park"].isna().all() and not p["is_acquirable"].any()
+    coded = p["is_open_space_coded"]
+    assert p.loc[coded, "is_existing_park"].all()          # known from the use code alone
+    assert p.loc[~coded, "is_existing_park"].isna().all()  # otherwise unknown
+    assert not p["is_acquirable"].any()
     assert any("existing parks UNKNOWN" in n for n in prov.notes)
 
 
@@ -155,3 +158,17 @@ def test_nys_derives_building_value():
     assert n["bldg_val"].iloc[0] == 60
     assert pd.isna(n["bldg_val"].iloc[1])                         # no total → unknown
     assert n["is_fee_parcel"].all()
+
+
+@pytest.mark.parametrize("code,owner,backend,expected", [
+    ("932", "SPRINGFIELD CITY OF", "massgis", True),       # conservation land
+    ("9320", "SPRINGFIELD CITY OF", "massgis", True),
+    ("934", "SPRINGFIELD CITY OF", "massgis", False),      # education
+    ("330", "City Of Syr Parks-Burnet", "nys", True),      # parks-dept owner
+    ("963", "City Of Syracuse", "nys", True),              # municipal park
+    ("311", "City Of Syracuse TD", "nys", False),          # tax-delinquent vacant
+    ("311", "PARKSIDE HOLDINGS", "nys", False),            # not a word match
+])
+def test_open_space(code, owner, backend, expected):
+    got = P.is_open_space(pd.Series([code]), pd.Series([owner]), backend)
+    assert bool(got.iloc[0]) is expected

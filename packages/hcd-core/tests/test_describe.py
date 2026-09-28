@@ -10,7 +10,7 @@ from hcd_core.describe import describe_community, profile_to_frame
 
 def synthetic_layers():
     parcels = normalize_massgis(local_gdf([
-        dict(LOC_ID="a", OWNER1="SPRINGFIELD CITY OF", USE_CODE="9320", POLY_TYPE="FEE",
+        dict(LOC_ID="a", OWNER1="SPRINGFIELD CITY OF", USE_CODE="130", POLY_TYPE="FEE",
              LAND_VAL=1, BLDG_VAL=0, TOTAL_VAL=1, FY=2026, geometry=sq(-200, -200, 100)),
         dict(LOC_ID="b", OWNER1="SMITH", USE_CODE="101", POLY_TYPE="FEE", LAND_VAL=1,
              BLDG_VAL=9, TOTAL_VAL=10, FY=2026, geometry=sq(0, 0, 30)),
@@ -54,7 +54,8 @@ def test_full_profile(sa, cache):
     assert prof.gaps == []
     L = prof.layers
     assert set(L) == {"buildings", "parcels", "ped_network", "parks", "demographics",
-                      "park_access"}
+                      "park_access", "sites"}
+    assert L["sites"]["n_sites"] == 1 and "sites" in prof.results
     assert L["parcels"]["n"] == 2 and L["parcels"]["n_acquirable"] == 1
     assert L["parcels"]["n_occupied_housing"] == 1
     assert L["ped_network"]["km"] == 0.5

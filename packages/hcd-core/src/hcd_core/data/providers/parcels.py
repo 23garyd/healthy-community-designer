@@ -72,6 +72,23 @@ NYS_RESIDENTIAL_PREFIX = "2"
 NYS_RESIDENTIAL_EXTRA = ("411", "481", "482", "483")
 
 
+# Existing protected open space by use code (already green; converting it adds nothing).
+# MassGIS 932 = Vacant, Conservation (Municipal or County) — Van Horn Park is coded so.
+# NYS RPS 590 = parks; 96x = public parks/recreation; 97x = wild/forest/conservation.
+MASSGIS_OPEN_SPACE = ("932",)
+NYS_OPEN_SPACE_PREFIX = ("590", "96", "97")
+_PARKS_OWNER = re.compile(r"\bPARKS?\b|\bRECREATION\s+(?:DEPT|DEPARTMENT|COMMISSION)\b")
+
+
+def is_open_space(codes: pd.Series, owners: pd.Series, backend: str) -> pd.Series:
+    """Coded as protected open space, or owned by a parks department."""
+    c = _code3(codes)
+    by_code = (c.isin(MASSGIS_OPEN_SPACE) if backend == "massgis"
+               else c.str.startswith(NYS_OPEN_SPACE_PREFIX))
+    by_owner = owners.map(normalize_owner).str.contains(_PARKS_OWNER)
+    return (by_code | by_owner).astype(bool)
+
+
 def _code3(s: pd.Series) -> pd.Series:
     return s.fillna("").astype(str).str.strip().str.replace(r"\.0$", "", regex=True).str[:3]
 
@@ -155,7 +172,7 @@ class ParcelsProvider(DataProvider):
 
     name = "parcels"
 
-    version = "2"  # v2: is_built / existing-park exclusions, 970 = housing
+    version = "3"  # v3: open-space use codes / parks-dept owners count as existing park
 
     def __init__(self, *args, buildings: DataProvider | None = None,
                  parks: DataProvider | None = None, **kw):
@@ -266,7 +283,11 @@ class ParcelsProvider(DataProvider):
         else:
             prov.note("existing parks UNKNOWN — no parks provider configured")
         gdf["existing_park_share"] = park
-        gdf["is_existing_park"] = (park >= EXISTING_PARK_SHARE).astype("boolean")
+        gdf["is_open_space_coded"] = is_open_space(gdf["use_code"], gdf["owner"],
+                                                   sa.parcel_backend)
+        # Either mapped as a park, or coded/owned as protected open space.
+        gdf["is_existing_park"] = (park >= EXISTING_PARK_SHARE).astype("boolean") | gdf[
+            "is_open_space_coded"]
 
         # Criterion 4: acquirable = (public OR vacant) AND fee parcel AND unbuilt AND not
         # already a park. Unbuilt covers occupied housing and in-use public facilities

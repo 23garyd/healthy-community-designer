@@ -37,15 +37,19 @@ Carried from M0 spikes. Move items into issues once the repo is on GitHub.
       `criteria-spec.md` before D3 is published.
 - [ ] Verify pyarrow is bundled with QGIS 3.44 (add to `scripts/qgis_env_check.py`); the
       cache falls back to pickle without it.
-- [ ] Assemblies (contiguous acquirable runs, 1 m sliver buffer, Polsby–Popper) — port
-      from spike 001 into `engine/geometry/dissolve.py` (M1/M2 boundary).
+- [x] Assemblies — `engine/geometry/assemble.py`; `sites` layer in `hcd describe`.
+- [x] **0008 accepted** — pilot is Syracuse; Springfield is the M6 validation site.
+- [ ] NYS `USED_AS_DESC` is empty for most Syracuse parcels — map `PROP_CLASS` to a
+      description table so reports are readable.
+- [ ] Syracuse ped network came from a stale mirror (OSM base 2026-07-28); consider
+      refusing mirror data older than N days, or re-fetching when the primary recovers.
 - [ ] Place-name resolution beyond configured pilot sites (geocode → study area needs a
       verified parcel backend per state; fail closed until then).
 
 ## M2 — analysis
 
-- [ ] **Re-open the pilot choice (0004 addendum).** Corrected coverage reverses the need
-      comparison. Decide criterion 1's minimum park size first, then re-run with walk-sheds.
+- [x] Criterion 1 park floor: 0.5 ha (0007).
+- [ ] Re-check 0008's need comparison with network walk-sheds.
 
 - [ ] Network walk-sheds; replace all Euclidean 400 m figures ("at best" until then).
 - [ ] pandana vs networkx for walk-sheds (pandana needs macOS 15+ on Apple Silicon — 0005).

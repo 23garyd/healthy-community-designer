@@ -56,3 +56,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# ── local run outputs (hcd describe --json/--gpkg) ─────────────────────────
+out/

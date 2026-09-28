@@ -66,7 +66,8 @@ class StudyArea:
         return hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12]
 
 
-# Pilot and validation sites (decision 0004). Coordinates and selectors verified in spike 001.
+# Year 1 pilot = syracuse_ny; M6 validation site = springfield_ma (decision 0008).
+# Coordinates and selectors verified in spike 001.
 KNOWN_AREAS: dict[str, StudyArea] = {
     "springfield_ma": StudyArea(
         key="springfield_ma",
