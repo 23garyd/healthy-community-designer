@@ -1,0 +1,14 @@
+[general]
+name=HCD Hello (spike 002)
+qgisMinimumVersion=3.40
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Throwaway spike: dock widget + embedded-Python dependency check for Healthy Community Designer.
+about=Reports the active layer's name, CRS, provider, source and feature count, and checks whether the HCD scientific stack imports inside QGIS. Delete after spike 002.
+version=0.0.2
+author=Gary Ding
+email=garyding5678@gmail.com
+repository=https://example.invalid/healthy-community-designer
+experimental=False
+deprecated=False
+category=Plugins
