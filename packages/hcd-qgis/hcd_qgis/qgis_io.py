@@ -1,0 +1,170 @@
+"""QGIS ⇄ GeoPandas plumbing and the study-package convention.
+
+A *study package* is a GeoPackage with layers
+    study_area, zoning_districts, parcels (with `zoning`), buildings, parks, demographics
+and optionally `suitability_polygons`; a suitability raster may sit beside it as
+``<stem>_suitability.tif``. ``scripts/make_sample_data.py`` builds the Syracuse one.
+"""
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass, field
+
+import geopandas as gpd
+import shapely
+
+REQUIRED = ("parcels", "buildings", "parks")
+OPTIONAL = ("study_area", "zoning_districts", "demographics", "suitability_polygons")
+
+
+def repo_root() -> str:
+    here = os.path.dirname(os.path.realpath(__file__))
+    return os.path.normpath(os.path.join(here, "..", "..", ".."))
+
+
+def sample_package() -> str:
+    """Syracuse within its city limits (decision 0009); the older Near Westside circle is
+    a fallback."""
+    d = os.path.join(repo_root(), "data", "samples")
+    for name in ("syracuse_city.gpkg", "syracuse_nws.gpkg"):
+        if os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return os.path.join(d, "syracuse_city.gpkg")
+
+
+def sibling_raster(package: str) -> str | None:
+    p = os.path.splitext(package)[0] + "_suitability.tif"
+    return p if os.path.exists(p) else None
+
+
+def sibling_quality(package: str) -> list[dict]:
+    """Rows of ``<stem>_quality.json`` written by make_sample_data.py (may be absent)."""
+    import json
+
+    p = os.path.splitext(package)[0] + "_quality.json"
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def sibling_zoning_codes(package: str) -> dict:
+    """``<stem>_zoning_codes.json``: code → {name, class, summary}, plus source (may be
+    absent — then the dock shows codes only)."""
+    import json
+
+    p = os.path.splitext(package)[0] + "_zoning_codes.json"
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def runs_dir() -> str:
+    from qgis.core import QgsApplication
+
+    d = os.path.join(QgsApplication.qgisSettingsDirPath(), "hcd_runs")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def list_layers(package: str) -> list[str]:
+    import pyogrio
+
+    return [n for n, _ in pyogrio.list_layers(package)]
+
+
+@dataclass
+class StudyContext:
+    package: str
+    crs: str
+    layers: dict[str, gpd.GeoDataFrame] = field(default_factory=dict)
+    study_area_key: str | None = None
+    study_area_wgs84: object = None
+
+    @property
+    def districts(self) -> list[str]:
+        p = self.layers.get("parcels")
+        if p is None or "zoning" not in p:
+            return []
+        return sorted(v for v in p["zoning"].dropna().unique() if str(v).strip())
+
+    @property
+    def known_study_area(self):
+        from hcd_core.models.study_area import KNOWN_AREAS
+
+        return KNOWN_AREAS.get(self.study_area_key or "")
+
+
+def load_context(package: str) -> StudyContext:
+    """Read every layer of a study package (thread-safe: no QGIS objects)."""
+    names = set(list_layers(package))
+    missing = [n for n in REQUIRED if n not in names]
+    if missing:
+        raise ValueError(f"{os.path.basename(package)} is missing layers: {', '.join(missing)}")
+    layers = {n: gpd.read_file(package, layer=n) for n in (*REQUIRED, *OPTIONAL) if n in names}
+    crs = layers["parcels"].crs
+    if crs is None or not crs.is_projected:
+        raise ValueError("parcels must be in a projected (metre) CRS")
+    ctx = StudyContext(package=package, crs=crs.to_string(), layers=layers)
+    sa = layers.get("study_area")
+    if sa is not None and len(sa):
+        ctx.study_area_key = str(sa["key"].iloc[0]) if "key" in sa else None
+        ctx.study_area_wgs84 = sa.to_crs("EPSG:4326").geometry.iloc[0]
+    return ctx
+
+
+# --------------------------------------------------------------------- conversions
+def py(v):
+    """QVariant/NULL/numpy → plain Python."""
+    try:
+        from qgis.PyQt.QtCore import QVariant
+
+        if isinstance(v, QVariant):
+            return None if v.isNull() else v.value()
+    except ImportError:
+        pass
+    if v is None:
+        return None
+    if hasattr(v, "item"):
+        v = v.item()
+    if isinstance(v, float) and math.isnan(v):
+        return None
+    try:
+        import pandas as pd
+
+        if v is pd.NA:
+            return None
+    except ImportError:
+        pass
+    return v
+
+
+def layer_to_gdf(layer) -> gpd.GeoDataFrame:
+    """Any QgsVectorLayer → GeoDataFrame indexed by feature id. Main thread only."""
+    names = [f.name() for f in layer.fields()]
+    rows, geoms, ids = [], [], []
+    for f in layer.getFeatures():
+        ids.append(f.id())
+        rows.append({n: py(v) for n, v in zip(names, f.attributes(), strict=False)})
+        g = f.geometry()
+        geoms.append(shapely.from_wkb(bytes(g.asWkb())) if g and not g.isNull() else None)
+    crs = layer.crs().authid() or layer.crs().toWkt()
+    gdf = gpd.GeoDataFrame(rows, geometry=geoms, crs=crs, index=ids)
+    return gdf.drop(columns=[c for c in ("fid",) if c in gdf.columns])
+
+
+def ogr_source(layer) -> tuple[str, str | None] | None:
+    """(path, layername) for file-backed OGR layers, else None."""
+    if layer.providerType() != "ogr":
+        return None
+    src = layer.source()
+    path, _, rest = src.partition("|")
+    lname = None
+    for part in rest.split("|"):
+        if part.startswith("layername="):
+            lname = part.split("=", 1)[1]
+    return path, lname

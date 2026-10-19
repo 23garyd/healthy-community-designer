@@ -135,3 +135,25 @@ def test_edge_park_credits_residents_inside(sa):
     d = local_gdf([dict(GEOID="1", pop_total=100, geometry=sq(900, -300, 600))])
     acc = park_coverage(p, d, sa)
     assert acc["pct_within_400m_at_best"] > 50
+
+
+def test_conflate_parks_keeps_osm_and_fills_gaps_without_overlap():
+    import shapely
+    from conftest import SA, local_gdf, sq
+
+    from hcd_core.data.providers.parks import conflate_parks
+
+    osm = local_gdf([dict(name="Franklin Square Park", source="osm", is_baseline=True,
+                          geometry=sq(0, 0, 50))])
+    off = local_gdf([
+        dict(NAME="FRANKLIN SQUARE", geometry=sq(2, 2, 50)),      # same park, shifted 2 m
+        dict(NAME="VAN DUYN FIELD", geometry=sq(200, 0, 80)),     # missing from OSM
+        dict(NAME="SLIVER", geometry=sq(50, 0, 5, 50)),           # 5 m strip beside OSM
+    ])
+    out, n = conflate_parks(osm, off, SA.analysis_crs)
+    assert n == {"official_matched_to_osm": 1, "official_added": 1,
+                 "official_dropped_as_sliver": 1}
+    assert out.loc[out.source == "osm", "official_name"].iloc[0] == "FRANKLIN SQUARE"
+    g = out.geometry.to_numpy()
+    assert sum(g[0].intersection(x).area for x in g[1:]) == 0
+    assert shapely.union_all(g).area > 50 * 50 + 70 * 70

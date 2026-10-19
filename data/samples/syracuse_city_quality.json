@@ -1,0 +1,94 @@
+[
+  {
+    "layer": "Zoning districts",
+    "source": "City of Syracuse ReZone, 2024-12-17",
+    "position": "same parcel lines as the city's map",
+    "check": "99.3% of parcels matched to a district"
+  },
+  {
+    "layer": "Existing parks",
+    "source": "OpenStreetMap + City of Syracuse park parcels (2020)",
+    "position": "\u00b11\u201310 m (OSM traced from imagery)",
+    "check": "OSM alone found 43 of 71 official parks \u22650.5 ha (72% of official park area), so the city's list is merged in and every official park now counts. Land in neither list (reservoirs, cemeteries, school grounds) is not a park here.",
+    "detail": {
+      "osm_only": {
+        "reference_ha": 363.2,
+        "ours_ha": 311.6,
+        "area_recall_pct": 71.6,
+        "area_precision_pct": 83.5,
+        "named_parks_ge_0.5ha": 71,
+        "named_parks_found": 43,
+        "named_parks_found_pct": 60.6,
+        "largest_missed": [
+          "MEACHEM PARK",
+          "MEACHEM PARKWAY",
+          "VAN DUYN FIELD",
+          "HOMER WHEATON PARK\n(MOUNTAIN VIEW PARK)",
+          "MYRTLE HILL CEMETERY"
+        ]
+      },
+      "merged": {
+        "reference_ha": 363.2,
+        "ours_ha": 394.6,
+        "area_recall_pct": 94.5,
+        "area_precision_pct": 87.0,
+        "named_parks_ge_0.5ha": 71,
+        "named_parks_found": 70,
+        "named_parks_found_pct": 98.6,
+        "largest_missed": [
+          "NORWOOD PARK (A & B)"
+        ]
+      },
+      "conflation": {
+        "official_matched_to_osm": 84,
+        "official_added": 163,
+        "official_dropped_as_sliver": 8
+      },
+      "parcels_reclassified_as_park": 128
+    }
+  },
+  {
+    "layer": "Parcels",
+    "source": "NYS tax parcels (Onondaga County)",
+    "position": "\u00b11\u20135 m vs OpenStreetMap streets",
+    "check": "no systematic shift vs OSM street centrelines; 4% of street points fall inside a parcel (local mismatches)",
+    "detail": {
+      "sample_points": 44727,
+      "inside_pct": 4.2,
+      "best_shift_m": [
+        -1,
+        1
+      ],
+      "inside_pct_at_best": 4.2
+    }
+  },
+  {
+    "layer": "Buildings",
+    "source": "Overture Maps (OSM + ML footprints)",
+    "position": "\u00b11\u20133 m",
+    "check": "96% of buildings sit \u226590% inside one parcel",
+    "detail": {
+      "sampled": 3000,
+      "median_inside_pct": 100.0,
+      "under_90pct_inside_pct": 4.1
+    }
+  },
+  {
+    "layer": "Population & need",
+    "source": "US Census ACS 5-year, block groups",
+    "position": "block-group averages (a few hundred to ~3,000 people each)",
+    "check": "not street-level; residents are spread over building footprints"
+  },
+  {
+    "layer": "Suitability (placeholder)",
+    "source": "hcd placeholder v2",
+    "position": "10 m grid cells",
+    "check": "stand-in only"
+  },
+  {
+    "layer": "Proposed zones",
+    "source": "this tool",
+    "position": "edges follow parcels, less a 3 m building setback and 4 m smoothing; ~\u00b15 m overall",
+    "check": "planning-level screening, not survey-grade"
+  }
+]

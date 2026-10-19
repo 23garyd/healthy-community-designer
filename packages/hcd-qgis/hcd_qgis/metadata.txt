@@ -1,0 +1,16 @@
+[general]
+name=Healthy Community Designer
+qgisMinimumVersion=3.44
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Delineate and validate proposed greenspace zones from a suitability surface, zoning and parcels.
+about=Takes a suitability surface (raster or polygons), restricts it to eligible zoning districts and acquirable parcels, carves out buildings and existing parks, cleans the result into park-shaped zones, checks every zone against a validation gate, and ranks them against a greenspace target. Pre-release.
+version=0.1.0
+author=Gary Ding
+email=garyding5678@gmail.com
+category=Plugins
+icon=icon.svg
+experimental=True
+deprecated=False
+hasProcessingProvider=no
+tags=greenspace,parks,zoning,planning,health,urban

@@ -172,3 +172,14 @@ def test_nys_derives_building_value():
 def test_open_space(code, owner, backend, expected):
     got = P.is_open_space(pd.Series([code]), pd.Series([owner]), backend)
     assert bool(got.iloc[0]) is expected
+
+
+def test_land_bank_and_agencies_are_public():
+    from hcd_core.data.providers.parcels import is_public_owner
+
+    for o in ("GSPDC", "Greater Syracuse Property Development Corp", "Syr Urban Renewal Agency",
+              "Onond County Industi Dev Agen", "New York State"):
+        assert is_public_owner(o), o
+    for o in ("Syracuse University", "Erie Blvd Assoc LLC", "Home Headquarters, Inc.",
+              "HSBC Bank, USA, N.A."):
+        assert not is_public_owner(o), o

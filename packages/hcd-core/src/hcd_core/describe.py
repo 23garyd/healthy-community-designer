@@ -159,7 +159,8 @@ def park_coverage(parks: gpd.GeoDataFrame, dem: gpd.GeoDataFrame, sa: StudyArea,
     # Dissolve first: a park mapped as several touching polygons counts at full size.
     parts = list(getattr(u := base.union_all(), "geoms", [u])) if len(base) else []
     dissolved = gpd.GeoSeries(parts, crs=sa.analysis_crs)
-    big = dissolved[dissolved.area >= min_park_ha * 1e4]
+    # tolerance: reprojection leaves a 0.5 ha park a hair under 0.5 ha (float noise)
+    big = dissolved[dissolved.area >= min_park_ha * 1e4 * (1 - 1e-6)]
     D = dem.to_crs(sa.analysis_crs).copy()
     circle = gpd.GeoSeries([sa.polygon], crs="EPSG:4326").to_crs(sa.analysis_crs).iloc[0]
     full_area = D.area
