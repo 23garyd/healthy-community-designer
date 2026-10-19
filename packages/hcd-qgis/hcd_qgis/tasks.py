@@ -72,7 +72,7 @@ class DelineateTask(QgsTask):
             self.elapsed = time.time() - t0
             self.setProgress(95)
             return True
-        except Exception:  # surfaced in the dock, full trace in the log panel
+        except Exception:  # noqa: BLE001 — surfaced in the dock, full trace in the log panel
             self.error = traceback.format_exc()
             return False
 

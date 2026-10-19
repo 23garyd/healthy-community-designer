@@ -115,7 +115,7 @@ def placeholder_suitability(study_area_wgs84, parks: gpd.GeoDataFrame,
                 pop[cells] = popv[g] / len(cells)
         dist = d if big else np.full(len(pts), np.inf)
         unserved = np.where(dist > walk_m, pop, 0.0).reshape(ny, nx)
-        nearby = _disk_sum(unserved, int(round(walk_m / cell_m)))
+        nearby = _disk_sum(unserved, round(walk_m / cell_m))
         p99 = np.percentile(nearby[nearby > 0], 99) if (nearby > 0).any() else 1.0
         u_n = np.clip(nearby / p99, 0, 1)
         cover = _box_smooth(has_b.reshape(ny, nx).astype(float), int(200 / cell_m) | 1)

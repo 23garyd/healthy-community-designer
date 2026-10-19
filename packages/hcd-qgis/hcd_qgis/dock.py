@@ -9,6 +9,7 @@ import json
 import os
 import traceback
 
+from hcd_core.models import cities
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -47,8 +48,6 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from hcd_core.models import cities
-
 from . import styles
 from .popup import ZoneInspectTool, ZonePopup, zone_html
 from .qgis_io import (
@@ -76,7 +75,7 @@ class NoWheelSpinBox(QDoubleSpinBox):
         super().__init__(*a, **k)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-    def wheelEvent(self, e):  # noqa: N802
+    def wheelEvent(self, e):
         e.ignore()  # pass the scroll to the panel
 
 

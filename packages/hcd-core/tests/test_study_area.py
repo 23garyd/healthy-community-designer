@@ -53,4 +53,4 @@ def test_city_catalog_only_syracuse_selectable():
     assert syr is not None and syr.geoid == "3673000"
     assert cities.support(syr).study_area == "syracuse_city"
     assert cities.support(cities.find("Rochester", "New York")) is None
-    assert [c.name for c in cities.cities("New York", "syrac")][0] == "Syracuse"
+    assert next(c.name for c in cities.cities("New York", "syrac")) == "Syracuse"
