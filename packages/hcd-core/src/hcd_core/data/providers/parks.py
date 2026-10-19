@@ -167,3 +167,64 @@ class ParksProvider(DataProvider):
         out["in_study_area"] = out.intersects(inside)
         out["positional_accuracy_m"] = prov.positional_accuracy_m
         return out, prov
+
+
+def conflate_parks(osm: gpd.GeoDataFrame, official: gpd.GeoDataFrame, crs: str,
+                   match_frac: float = 0.5, min_add_m2: float = 100.0,
+                   tolerance_m: float = 2.0) -> tuple[gpd.GeoDataFrame, dict]:
+    """Merge an official park inventory into OSM parks **without duplicate polygons**.
+
+    OSM geometry is kept wherever it exists (traced from imagery, so it lines up with the
+    basemap); official parcels only fill gaps:
+
+    * an official polygon ≥ ``match_frac`` covered by OSM is a *match* — its name and class
+      are copied onto the OSM feature(s) it overlaps, its own geometry is dropped;
+    * otherwise only the part OSM does not already cover (beyond ``tolerance_m``) is added,
+      if it is at least ``min_add_m2`` and not a sliver.
+
+    Returns the merged frame (``source`` = osm | city) and counts for the quality report.
+    """
+    o = osm.to_crs(crs).copy()
+    o["geometry"] = o.geometry.make_valid()
+    off = official.to_crs(crs).copy()
+    off["geometry"] = off.geometry.make_valid()
+    if "official_name" not in o:
+        o["official_name"] = None
+    tree = shapely.STRtree(o.geometry.to_numpy())
+    osm_cover = shapely.union_all(o.geometry.to_numpy()).buffer(tolerance_m) if len(o) \
+        else shapely.GeometryCollection()
+    name_col = next((c for c in ("NAME", "name") if c in off), None)
+    kind_col = next((c for c in ("CLASSIFICA", "kind") if c in off), None)
+    added, matched, dropped = [], 0, 0
+    for _, r in off.iterrows():
+        g = r.geometry
+        if g is None or g.is_empty or g.area == 0:
+            continue
+        nm = str(r[name_col]).strip() if name_col and r[name_col] else None
+        covered = g.intersection(osm_cover).area / g.area
+        if covered >= match_frac:
+            matched += 1
+            for i in tree.query(g, predicate="intersects"):
+                if o.iloc[i].geometry.intersection(g).area > 1.0 and nm:
+                    j = o.index[i]
+                    if not o.at[j, "official_name"]:
+                        o.at[j, "official_name"] = nm
+            continue
+        rest = g.difference(osm_cover)
+        parts = [p for p in getattr(rest, "geoms", [rest])
+                 if p.geom_type == "Polygon" and p.area >= min_add_m2
+                 and not p.buffer(-tolerance_m).is_empty]
+        if not parts:
+            dropped += 1
+            continue
+        added.append({"source_id": f"city/{r.get('TAX_ID', len(added))}", "name": nm,
+                      "official_name": nm, "kind": r[kind_col] if kind_col else "park",
+                      "source": "city", "is_baseline": True,
+                      "geometry": shapely.union_all(parts)})
+    out = o
+    if added:
+        out = pd.concat([o, gpd.GeoDataFrame(added, crs=crs)], ignore_index=True)
+    out = gpd.GeoDataFrame(out, geometry="geometry", crs=crs)
+    out["area_m2"] = out.area
+    return out, {"official_matched_to_osm": matched, "official_added": len(added),
+                 "official_dropped_as_sliver": dropped}

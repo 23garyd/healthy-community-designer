@@ -1,0 +1,22 @@
+{
+  "city": "Syracuse, NY",
+  "source": "District names: ReZone Syracuse zoning ordinance, Table 2.1 (consolidated draft, March 2018; adopted 2023). Plain-language summaries written for this tool — check the adopted ordinance for legal definitions.",
+  "source_url": "https://www.syr.gov/files/sharedassets/public/v/2/departments/zoning/documents/2018zoningordinanceupdateconsolidateddraft032018.pdf",
+  "codes": {
+    "R1":  {"name": "Single-Family Residential", "class": "residential", "summary": "Mostly detached single-family homes."},
+    "R2":  {"name": "Two-Family Residential", "class": "residential", "summary": "Single- and two-family homes."},
+    "R3":  {"name": "Two-Family Residential, Small-Lot", "class": "residential", "summary": "Like R2 but on smaller lots."},
+    "R4":  {"name": "Multi-Family Residential, Medium-Density", "class": "residential", "summary": "One- to four-family homes and small apartment buildings; a transition to busier areas."},
+    "R5":  {"name": "Multi-Family Residential, High-Density", "class": "residential", "summary": "Larger apartment buildings."},
+    "MX-1": {"name": "Urban Neighborhood", "class": "mixed use", "summary": "Mostly residential with small-scale shops and services."},
+    "MX-2": {"name": "Neighborhood Center", "class": "mixed use", "summary": "Main-street style neighbourhood business strips."},
+    "MX-3": {"name": "Residential/Office", "class": "mixed use", "summary": "Pedestrian-friendly, higher-density housing and offices."},
+    "MX-4": {"name": "Urban Core", "class": "mixed use", "summary": "Dense mixed-use areas around downtown."},
+    "MX-5": {"name": "Central Business District", "class": "mixed use", "summary": "Downtown."},
+    "CM":  {"name": "Commercial", "class": "commercial", "summary": "Auto-oriented and regional commercial areas, e.g. shopping plazas."},
+    "IN":  {"name": "Light Industrial", "class": "industrial", "summary": "Light industry, warehousing and similar uses."},
+    "OS":  {"name": "Open Space", "class": "open space", "summary": "Parks, recreation and protected open land."},
+    "PID": {"name": "Planned Institutional District", "class": "planned", "summary": "Large campuses (universities, hospitals) under a master plan."},
+    "PDD": {"name": "Planned Development District", "class": "planned", "summary": "Site-specific development approved under its own plan."}
+  }
+}

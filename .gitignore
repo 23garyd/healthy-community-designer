@@ -59,3 +59,18 @@ Thumbs.db
 
 # ── local run outputs (hcd describe --json/--gpkg) ─────────────────────────
 out/
+
+# ── frozen demo sample (small, offline; rebuilt by scripts/make_sample_data.py) ──
+!data/samples/*.gpkg
+!data/samples/*.tif
+# citywide sample is too large for git (37 MB) — rebuild with scripts/fetch_city_sample.py + make_sample_data.py
+data/samples/syracuse_city.gpkg
+data/samples/raw/syracuse_rezone_2024_city.geojson
+
+# ── local leftovers (never commit) ──────────────────────────────────────────
+_to_delete/
+spikes/
+*.gpkg-shm
+*.gpkg-wal
+*.aux.xml
+.fuse_hidden*

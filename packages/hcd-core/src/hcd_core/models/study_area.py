@@ -1,7 +1,8 @@
 """Study area: the unit every provider fetches against.
 
-A study area is a circle (centre + radius) in WGS84 plus the metre-based CRS used for
-all areas, buffers and distances in that locale. It also carries the backend selectors
+A study area is either a circle (centre + radius) or an administrative boundary (e.g. a
+city's limits, decision 0009) in WGS84, plus the metre-based CRS used for all areas,
+buffers and distances in that locale. It also carries the backend selectors
 providers need (parcel backend, state/county FIPS) so no provider has to guess.
 """
 from __future__ import annotations
@@ -10,6 +11,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
+from pathlib import Path
 
 import geopandas as gpd
 import shapely
@@ -29,10 +31,25 @@ class StudyArea:
     parcel_backend: str  # "massgis" | "nys"
     parcel_filter: dict = field(default_factory=dict, hash=False, compare=False)
     aliases: tuple[str, ...] = ()
+    #: GeoJSON file (WGS84) with the study boundary; when set it replaces the circle.
+    #: Relative paths resolve against ``hcd_core/models/boundaries``.
+    boundary_file: str | None = None
+
+    @cached_property
+    def boundary(self) -> BaseGeometry | None:
+        if not self.boundary_file:
+            return None
+        p = Path(self.boundary_file)
+        if not p.is_absolute():
+            p = Path(__file__).parent / "boundaries" / p
+        return gpd.read_file(p).to_crs("EPSG:4326").union_all()
 
     @cached_property
     def polygon(self) -> BaseGeometry:
-        """Circular study area in WGS84, buffered accurately in metres."""
+        """Study area in WGS84: the boundary if one is set, else the circle (buffered
+        accurately in metres)."""
+        if self.boundary is not None:
+            return self.boundary
         pt = gpd.GeoSeries([shapely.Point(self.lon, self.lat)], crs="EPSG:4326")
         return pt.to_crs(self.analysis_crs).buffer(self.radius_m, 64).to_crs("EPSG:4326").iloc[0]
 
@@ -46,6 +63,9 @@ class StudyArea:
         boundary (a park 300 m outside the circle still serves residents inside it)."""
         if margin_m <= 0:
             return self.polygon
+        if self.boundary is not None:
+            return (gpd.GeoSeries([self.boundary], crs="EPSG:4326").to_crs(self.analysis_crs)
+                    .buffer(margin_m).to_crs("EPSG:4326").iloc[0])
         pt = gpd.GeoSeries([shapely.Point(self.lon, self.lat)], crs="EPSG:4326")
         return (pt.to_crs(self.analysis_crs).buffer(self.radius_m + margin_m, 64)
                 .to_crs("EPSG:4326").iloc[0])
@@ -63,6 +83,10 @@ class StudyArea:
         d = asdict(self)
         d.pop("label", None)
         d.pop("aliases", None)
+        if d.get("boundary_file") is None:
+            d.pop("boundary_file", None)  # keeps pre-0009 cache keys stable
+        else:
+            d["boundary_file"] = hashlib.sha1(self.polygon.wkb).hexdigest()[:12]
         return hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12]
 
 
@@ -95,6 +119,22 @@ KNOWN_AREAS: dict[str, StudyArea] = {
         parcel_backend="nys",
         parcel_filter={"county_name": "Onondaga"},
         aliases=("syracuse", "syracuse ny", "syracuse, ny", "near westside"),
+    ),
+    # Whole city (decision 0009): City of Syracuse City_Limits service, fetched 2026-10-18.
+    # Centre = boundary centroid; radius = equal-area radius (display only).
+    "syracuse_city": StudyArea(
+        key="syracuse_city",
+        label="Syracuse, NY — city limits",
+        lon=-76.1437,
+        lat=43.0407,
+        radius_m=4597,
+        analysis_crs="EPSG:26918",
+        state_fips="36",
+        county_fips="067",
+        parcel_backend="nys",
+        parcel_filter={"county_name": "Onondaga"},
+        aliases=("syracuse city", "city of syracuse"),
+        boundary_file="syracuse_ny_city.geojson",
     ),
 }
 

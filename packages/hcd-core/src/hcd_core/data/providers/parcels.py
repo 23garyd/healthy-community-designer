@@ -30,13 +30,18 @@ NYS_PARCELS = (
 # Excluded *before* public matching: decedent estates and companies are private even
 # when their names contain "USA", "TRANSIT", etc. (spike 001: 9/73 MA, 10/194 NY misfires)
 _PRIVATE_FIRST = re.compile(
-    r"\bESTATE\s+OF\b|\b(LLC|L\s?L\s?C|INC|INCORPORATED|CORP|CORPORATION|LLP|LTD)\b\.?"
+    r"\bESTATE\s+OF\b|\b(LLC|L\s?L\s?C|INC|INCORPORATED|CORP|CORPORATION|LLP|LTD|"
+    r"BANK|N\s?A)\b\.?"
 )
 _PUBLIC = re.compile(
     r"\b("
     r"CITY\s+OF|TOWN\s+OF|VILLAGE\s+OF|COUNTY\s+OF|COMMONWEALTH|STATE\s+OF|"
     r"UNITED\s+STATES|USA|U\s?S\s+OF\s+AMERICA|"
     r"HOUSING\s+AUTH(ORITY)?|REDEVELOPMENT(\s+AUTH(ORITY)?)?|LAND\s+BANK|"
+    # land banks / development agencies (found in the Syracuse citywide run, 0009):
+    # GSPDC = Greater Syracuse Property Development Corp, the Greater Syracuse Land Bank
+    r"GSPDC|GREATER\s+SYRACUSE\s+PROPERTY|URBAN\s+RENEWAL(\s+AGENCY)?|"
+    r"IND\w*\s+DEV\w*\s+AGEN\w*|NEW\s+YORK\s+STATE|"
     r"SCHOOL\s+(DISTRICT|DEPT|DEPARTMENT)|BOARD\s+OF\s+EDUCATION|"
     r"CONSERVATION\s+COMMISSION|WATER\s+(DISTRICT|AUTHORITY)|"
     r"TRANSIT\s+AUTH(ORITY)?|TRANSPORTATION\s+AUTH(ORITY)?|"
@@ -51,8 +56,17 @@ def normalize_owner(s: str | None) -> str:
     return " ".join(re.sub(r"[^A-Z0-9&\s]", " ", str(s).upper()).split())
 
 
+#: Public bodies whose legal names end in CORP/INC (so the private-first rule would miss them).
+_ALWAYS_PUBLIC = re.compile(
+    r"\b(GSPDC|GREATER\s+SYRACUSE\s+PROPERTY\s+DEV\w*|LAND\s+BANK|"
+    r"URBAN\s+RENEWAL\s+AGENCY|IND\w*\s+DEV\w*\s+AGEN\w*)\b"
+)
+
+
 def is_public_owner(owner: str | None) -> bool:
     o = normalize_owner(owner)
+    if o and _ALWAYS_PUBLIC.search(o):
+        return True
     if not o or _PRIVATE_FIRST.search(o):
         return False
     return bool(_PUBLIC.search(o))

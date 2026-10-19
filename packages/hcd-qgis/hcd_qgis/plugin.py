@@ -1,0 +1,77 @@
+"""Plugin entry: toolbar/menu action toggling the HCD dock."""
+from __future__ import annotations
+
+import os
+
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtGui import QIcon
+
+try:  # Qt6 (QGIS 4) moved QAction to QtGui
+    from qgis.PyQt.QtGui import QAction
+except ImportError:  # Qt5 (QGIS 3.x)
+    from qgis.PyQt.QtWidgets import QAction
+
+MENU = "&Healthy Community Designer"
+
+
+class HcdPlugin:
+    def __init__(self, iface):
+        self.iface = iface
+        self.action = None
+        self.dock = None
+
+    def initGui(self):
+        icon = QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
+        self.action = QAction(icon, "Healthy Community Designer", self.iface.mainWindow())
+        self.action.setCheckable(True)
+        self.action.toggled.connect(self._toggle)
+        self.iface.addToolBarIcon(self.action)
+        self.iface.addPluginToMenu(MENU, self.action)
+
+    def _toggle(self, on: bool):
+        if self.action is None:  # late signal after unload — ignore
+            return
+        if self.dock is None:
+            try:
+                from .dock import HcdDock
+            except Exception as e:
+                from qgis.core import Qgis
+
+                self.iface.messageBar().pushMessage(
+                    "HCD", f"Could not load hcd_core: {e}. Is the plugin symlinked from the "
+                           "repo (packages/hcd-qgis/hcd_qgis)?",
+                    level=Qgis.MessageLevel.Critical, duration=15)
+                self.action.setChecked(False)
+                raise
+            self.dock = HcdDock(self.iface, self.iface.mainWindow())
+            self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
+            self.dock.visibilityChanged.connect(self.action.setChecked)
+        self.dock.setVisible(on)
+
+    def unload(self):
+        # Cut the dock <-> action wiring first: otherwise the dock's "hidden" signal during
+        # deletion re-toggles the action and a ghost dock is rebuilt mid-reload.
+        if self.action is not None:
+            try:
+                self.action.toggled.disconnect(self._toggle)
+            except (TypeError, RuntimeError):
+                pass
+        if self.dock is not None:
+            try:
+                self.dock.visibilityChanged.disconnect()
+            except (TypeError, RuntimeError):
+                pass
+            self.dock.cleanup()
+            self.iface.removeDockWidget(self.dock)
+            self.dock.deleteLater()
+            self.dock = None
+        if self.action is not None:
+            self.iface.removePluginMenu(MENU, self.action)
+            self.iface.removeToolBarIcon(self.action)
+            self.action = None
+        # Plugin Reloader only re-imports modules named after the plugin (hcd_qgis.*).
+        # Drop hcd_core too, so edits to the engine are picked up on reload as well.
+        import sys
+
+        for name in [m for m in sys.modules if m == "hcd_core" or m.startswith("hcd_core.")]:
+            del sys.modules[name]
