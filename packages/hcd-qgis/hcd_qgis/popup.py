@@ -32,9 +32,9 @@ def zone_html(f, parcel_info: dict) -> str:
     color = STATUS_COLOR.get(st, "#333")
     rank = f" · rank {g['rank']}" if g.get("rank") else ""
     e = html.escape
-    out = [f"<div style='font-size:13px'><b>Zone {e(str(g.get('zone_id') or '—'))}</b> "
+    out = [(f"<div style='font-size:13px'><b>Zone {e(str(g.get('zone_id') or '—'))}</b> "
            f"<span style='color:{color}; font-weight:bold'>{e(STATUS_LABEL.get(st, st))}</span>"
-           f"<span style='color:#777'>{rank}</span></div>",
+           f"<span style='color:#777'>{rank}</span></div>"),
            "<table cellspacing='0' cellpadding='1' style='margin-top:4px'>"]
 
     def row(k, v):
@@ -112,13 +112,13 @@ class ZonePopup(QFrame):
         self.hide()
 
     # dragging (press anywhere on the card except the close button)
-    def mousePressEvent(self, e):  # noqa: N802
+    def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
             self._drag = e.globalPosition().toPoint() - self.pos() \
                 if hasattr(e, "globalPosition") else e.globalPos() - self.pos()
             e.accept()
 
-    def mouseMoveEvent(self, e):  # noqa: N802
+    def mouseMoveEvent(self, e):
         if self._drag is not None:
             g = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
             c = self.parentWidget()
@@ -129,7 +129,7 @@ class ZonePopup(QFrame):
             self._moved_by_user = True
             e.accept()
 
-    def mouseReleaseEvent(self, e):  # noqa: N802
+    def mouseReleaseEvent(self, e):
         self._drag = None
 
     def show_beside(self, html_text: str, avoid: QRect) -> None:
@@ -160,7 +160,7 @@ class ZonePopup(QFrame):
         self.show()
         self.raise_()
 
-    def hideEvent(self, e):  # noqa: N802
+    def hideEvent(self, e):
         self._moved_by_user = False
         super().hideEvent(e)
 
