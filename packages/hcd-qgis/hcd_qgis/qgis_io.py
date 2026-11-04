@@ -79,11 +79,17 @@ def list_layers(package: str) -> list[str]:
 
 @dataclass
 class StudyContext:
+    """Everything one search runs on: the layers of a study package, cut to the current
+    study area. ``city`` is the whole-city context a community was cut from (decision
+    0011), so switching between the two needs no reload."""
     package: str
     crs: str
     layers: dict[str, gpd.GeoDataFrame] = field(default_factory=dict)
     study_area_key: str | None = None
     study_area_wgs84: object = None
+    area: object = None              # hcd_core StudyArea (city, or a community of it)
+    city: StudyContext | None = None
+    _tracts: gpd.GeoDataFrame | None = field(default=None, repr=False)
 
     @property
     def districts(self) -> list[str]:
@@ -94,9 +100,50 @@ class StudyContext:
 
     @property
     def known_study_area(self):
+        """The StudyArea searches and access figures use (the community, if one is set)."""
+        if self.area is not None:
+            return self.area
         from hcd_core.models.study_area import KNOWN_AREAS
 
         return KNOWN_AREAS.get(self.study_area_key or "")
+
+    @property
+    def is_community(self) -> bool:
+        return self.city is not None
+
+    @property
+    def whole_city(self) -> StudyContext:
+        return self.city or self
+
+    def area_geom(self):
+        """Study area in the analysis CRS (None if the package has none)."""
+        if self.study_area_wgs84 is None:
+            return None
+        return gpd.GeoSeries([self.study_area_wgs84], crs="EPSG:4326").to_crs(self.crs).iloc[0]
+
+    def tracts(self) -> gpd.GeoDataFrame | None:
+        """Census tracts of the whole city (built once from its block groups)."""
+        base = self.whole_city
+        if base._tracts is None:
+            dem = base.layers.get("demographics")
+            if dem is None or base.study_area_wgs84 is None:
+                return None
+            from hcd_core.models.community import census_tracts
+
+            base._tracts = census_tracts(dem, base.study_area_wgs84, base.crs)
+        return base._tracts
+
+    def subset(self, area) -> StudyContext:
+        """A context for ``area`` (a StudyArea cut from this city); ``None`` → whole city."""
+        base = self.whole_city
+        if area is None or area.key == base.study_area_key:
+            return base
+        from hcd_core.data.subset import subset_layers
+
+        return StudyContext(package=base.package, crs=base.crs,
+                            layers=subset_layers(base.layers, area),
+                            study_area_key=area.key, study_area_wgs84=area.polygon,
+                            area=area, city=base)
 
 
 def load_context(package: str) -> StudyContext:
@@ -114,6 +161,9 @@ def load_context(package: str) -> StudyContext:
     if sa is not None and len(sa):
         ctx.study_area_key = str(sa["key"].iloc[0]) if "key" in sa else None
         ctx.study_area_wgs84 = sa.to_crs("EPSG:4326").geometry.iloc[0]
+        from hcd_core.models.study_area import KNOWN_AREAS
+
+        ctx.area = KNOWN_AREAS.get(ctx.study_area_key or "")
     return ctx
 
 

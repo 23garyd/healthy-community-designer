@@ -45,11 +45,15 @@ class DelineateTask(QgsTask):
 
             ctx = self.ctx
             kind, thr = self.suit_spec[0], self.params.threshold
+            # a community only needs the suitability around it (scores are still
+            # normalised over the whole surface — decision 0011)
+            within = ctx.area_geom().buffer(50) if ctx.is_community else None
             if kind == "raster":
-                suit = suitability_from_raster(self.suit_spec[1], thr, ctx.crs)
+                suit = suitability_from_raster(self.suit_spec[1], thr, ctx.crs, within=within)
             else:
                 _, g, field = self.suit_spec
-                suit = suitability_from_polygons(g, thr, ctx.crs, field or "score")
+                suit = suitability_from_polygons(g, thr, ctx.crs, field or "score",
+                                                 within=within)
             self.suitable = suit
             self.setProgress(30)
             if self.isCanceled():
@@ -82,8 +86,13 @@ class DelineateTask(QgsTask):
         self.out_path = os.path.join(self.out_dir, f"zones_{stamp}.gpkg")
         self.result.zones.to_file(self.out_path, layer="zones", driver="GPKG")
         with open(self.out_path.replace(".gpkg", ".json"), "w") as f:
+            sa = self.ctx.known_study_area
             json.dump({"summary": self.result.summary, "access": self.impact,
-                       "package": self.ctx.package}, f, indent=2, default=str)
+                       "package": self.ctx.package,
+                       "study_area": {"key": getattr(sa, "key", None),
+                                      "label": getattr(sa, "label", None),
+                                      "parent": getattr(sa, "parent", None)}},
+                      f, indent=2, default=str)
 
     def finished(self, ok: bool) -> None:  # GUI thread
         cb, self.on_done = self.on_done, None

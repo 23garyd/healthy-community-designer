@@ -119,3 +119,36 @@ def style_suitability_polygons(layer, threshold: float, field: str = "score") ->
         cats.append(QgsRendererCategory(v, sym, f"{v:.2f}"))
     layer.setRenderer(QgsCategorizedSymbolRenderer(field, cats))
     layer.triggerRepaint()
+
+
+def style_community(layer) -> None:
+    """The community line: thick, so it reads over the city-limits outline."""
+    style_simple(layer, "0,0,0,0", "230,81,0,255", 1.2)
+
+
+def style_tracts(layer, field: str = "label") -> None:
+    """Census tracts to pick from: thin dashed outlines, labelled with the tract number.
+    Ticked tracts are shown through the layer selection (QGIS's selection colour)."""
+    from qgis.core import (
+        QgsPalLayerSettings,
+        QgsTextFormat,
+        QgsVectorLayerSimpleLabeling,
+    )
+
+    layer.setRenderer(QgsSingleSymbolRenderer(
+        _fill(color="0,0,0,0", outline_color="230,81,0,200", outline_width="0.35",
+              outline_style="dash")))
+    s = QgsPalLayerSettings()
+    s.fieldName = field
+    fmt = QgsTextFormat()
+    fmt.setSize(9)
+    fmt.setColor(QColor(150, 50, 0))
+    buf = fmt.buffer()
+    buf.setEnabled(True)
+    buf.setSize(1.0)
+    buf.setColor(QColor(255, 255, 255))
+    fmt.setBuffer(buf)
+    s.setFormat(fmt)
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(s))
+    layer.setLabelsEnabled(True)
+    layer.triggerRepaint()

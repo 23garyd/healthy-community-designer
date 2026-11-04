@@ -63,6 +63,22 @@ Carried from M0 spikes. Move items into issues once the repo is on GitHub.
       pinned against the running QGIS's bundled versions. (0005)
 - [ ] Report QGIS 3.44.14 macOS pydantic / pydantic-core mismatch upstream. (0005)
 
+## After the November 2026 review (SOW v0.3 plan)
+
+- [x] **Community study area** — census tracts / boundary layer; Near Westside preset
+      (0011).
+- [x] **Wizard UI** — one page per step, Back / Next, gated Next (0011).
+- [ ] Keep all dock settings in one state object, separate from the widgets, before the
+      next layout redesign. (0011)
+- [ ] Minimum zone size vs the 0.5 ha access floor: community zones of 0.2–0.5 ha add
+      park area but no residents within 400 m. Ask Prof. Xun. (0007, 0011)
+- [ ] Park setback from the road right-of-way (parcel edges facing a street).
+- [ ] `absorb_small_zones`: merge sub-minimum zones into an accepted neighbour, never
+      across a street.
+- [ ] Two-stage suitability: rule tree (eligibility) → weighted average (score).
+- [ ] Edit agent: typed edit operations → `build_edit_script` → preview / accept / undo.
+- [ ] Data-quality checks per community (now measured for the whole city).
+
 ## Housekeeping
 
 - [ ] Revoke and regenerate the old Gemini and Census keys (SOW App. C) before any push.

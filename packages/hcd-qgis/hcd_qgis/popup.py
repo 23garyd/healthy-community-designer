@@ -192,3 +192,26 @@ class ZoneInspectTool(QgsMapTool):
                 hit = f
                 break
         self.on_pick(hit, e.pos())
+
+
+class PickFeatureTool(QgsMapTool):
+    """Click the map → ``on_pick(feature or None)`` for the polygon under the cursor in
+    ``get_layer()``. Used to tick census tracts on the map (decision 0011)."""
+
+    def __init__(self, canvas, get_layer, on_pick):
+        super().__init__(canvas)
+        self.get_layer = get_layer
+        self.on_pick = on_pick
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def canvasReleaseEvent(self, e):
+        from qgis.core import QgsGeometry
+
+        lyr = self.get_layer()
+        if lyr is None:
+            return
+        pt = self.toLayerCoordinates(lyr, e.mapPoint())
+        pg = QgsGeometry.fromPointXY(QgsPointXY(pt.x(), pt.y()))
+        req = QgsFeatureRequest().setFilterRect(QgsRectangle(pt.x(), pt.y(), pt.x(), pt.y()))
+        hit = next((f for f in lyr.getFeatures(req) if f.geometry().intersects(pg)), None)
+        self.on_pick(hit)
