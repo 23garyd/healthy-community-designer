@@ -18,7 +18,6 @@ import traceback
 
 from hcd_core.models import cities
 from hcd_core.models.community import PRESETS, presets_for
-from hcd_core.params import MIN_PARK_HA
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -70,6 +69,7 @@ from .qgis_io import (
     sibling_raster,
     sibling_zoning_codes,
 )
+from .settings import DEFAULTS, TARGET_MODES, DockSettings
 from .tasks import DelineateTask
 from .wizard import Wizard, WizardPage, section
 
@@ -323,8 +323,8 @@ class HcdDock(QDockWidget):
         row = QHBoxLayout()
         self.thr_slider = QSlider(Qt.Orientation.Horizontal)
         self.thr_slider.setRange(0, 100)
-        self.thr_slider.setValue(30)
-        self.thr_label = QLabel("0.30")
+        self.thr_slider.setValue(round(DEFAULTS.threshold * 100))
+        self.thr_label = QLabel(f"{DEFAULTS.threshold:.2f}")
         self.thr_label.setFixedWidth(34)
         self.thr_slider.valueChanged.connect(
             lambda x: self.thr_label.setText(f"{x / 100:.2f}"))
@@ -374,18 +374,19 @@ class HcdDock(QDockWidget):
             row.addWidget(b)
         v.addLayout(row)
         self.acq_chk = QCheckBox("Acquirable parcels only")
+        self.acq_chk.setChecked(DEFAULTS.acquirable_only)
         self.acq_chk.setToolTip("Vacant, not built on, not housing and not already a park "
                                 "(criterion 4).")
-        self.acq_chk.setChecked(True)
         v.addWidget(self.acq_chk)
         self.public_chk = QCheckBox("Publicly owned land only")
         self.public_chk.setToolTip("Only parcels owned by a public body (city, county, state, "
                                    "land bank) — the easiest land to "
                                    "turn into a park, because no purchase from a private owner "
                                    "is needed.")
+        self.public_chk.setChecked(DEFAULTS.public_only)
         v.addWidget(self.public_chk)
         self.parks_chk = QCheckBox("Exclude existing parks")
-        self.parks_chk.setChecked(True)
+        self.parks_chk.setChecked(DEFAULTS.exclude_existing_parks)
         v.addWidget(self.parks_chk)
         return w
 
@@ -402,14 +403,25 @@ class HcdDock(QDockWidget):
         g4 = QGroupBox("Zone rules")
         f4 = QFormLayout(g4)
         f4.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.min_ha = self._dspin(0.05, 20, 0.2, 0.05, " ha")
-        self.min_w = self._dspin(0, 200, 15, 1, " m")
-        self.setback = self._dspin(0, 50, 3, 0.5, " m")
-        self.smooth = self._dspin(0, 30, 4, 0.5, " m")
-        self.compact = self._dspin(0, 1, 0.15, 0.05, "")
+        d = DEFAULTS
+        self.min_ha = self._dspin(0.05, 20, d.min_zone_ha, 0.05, " ha")
+        self.min_w = self._dspin(0, 200, d.min_width_m, 1, " m")
+        self.setback = self._dspin(0, 50, d.building_setback_m, 0.5, " m")
+        self.road_setback = self._dspin(0, 50, d.road_setback_m, 0.5, " m")
+        self.road_setback.setToolTip("Distance kept from the street: measured from the "
+                                     "parcel edges that face a street (the right-of-way "
+                                     "line), not from the road centreline.")
+        self.absorb_gap = self._dspin(0, 100, d.absorb_gap_m, 1, " m")
+        self.absorb_gap.setToolTip("A zone below the minimum size is merged into a larger "
+                                   "zone up to this far away, across eligible land only — "
+                                   "never across a street or through a building. 0 = off.")
+        self.smooth = self._dspin(0, 30, d.smooth_m, 0.5, " m")
+        self.compact = self._dspin(0, 1, d.min_compactness, 0.05, "")
         f4.addRow("Minimum zone size", self.min_ha)
         f4.addRow("Minimum width", self.min_w)
         f4.addRow("Building setback", self.setback)
+        f4.addRow("Road setback", self.road_setback)
+        f4.addRow("Merge small zones within", self.absorb_gap)
         f4.addRow("Edge smoothing", self.smooth)
         f4.addRow("Minimum compactness", self.compact)
         v.addWidget(g4)
@@ -421,8 +433,9 @@ class HcdDock(QDockWidget):
         self.target_mode.setMinimumContentsLength(12)
         self.target_mode.addItems(["Every valid zone", "Add area (ha)",
                                    "Increase park area by (%)"])
-        self.target_val = self._dspin(0, 1000, 3, 0.5, "")
-        self.target_val.setEnabled(False)
+        self.target_val = self._dspin(0, 1000, DEFAULTS.target_value, 0.5, "")
+        self.target_mode.setCurrentIndex(TARGET_MODES.index(DEFAULTS.target_mode))
+        self.target_val.setEnabled(self.target_mode.currentIndex() > 0)
         self.target_mode.currentIndexChanged.connect(
             lambda i: self.target_val.setEnabled(i > 0))
         f5.addWidget(self.target_mode, 2)
@@ -449,6 +462,12 @@ class HcdDock(QDockWidget):
                                    "QPushButton:disabled{background:#9e9e9e}")
         self.run_btn.clicked.connect(self.run)
         v.addWidget(self.run_btn)
+        reuse = QPushButton("Reuse settings from an export…")
+        reuse.setFlat(True)
+        reuse.setStyleSheet("color:#185fa5; text-align:left")
+        reuse.setToolTip("Load the settings saved next to an exported proposal (.json)")
+        reuse.clicked.connect(self._load_settings_file)
+        v.addWidget(reuse)
         self.progress = QProgressBar()
         self.progress.setVisible(False)
         v.addWidget(self.progress)
@@ -1133,28 +1152,22 @@ class HcdDock(QDockWidget):
             return
         sa = self.ctx.known_study_area
         where = html.escape(sa.label if sa else "study package")
-        lyr = self._suit_layer()
-        d = self._checked_districts()
-        n_d = len(self._district_items()) if d is None else len(d)
-        try:
-            p = self.params()
-        except Exception as e:  # noqa: BLE001
-            self.settings_lbl.setText(html.escape(str(e)))
-            return
-        land = ["acquirable only" if p.acquirable_only else "any parcel"]
-        if p.public_only:
+        st = self.settings()
+        n_d = len(self._district_items()) if st.districts is None else len(st.districts)
+        land = ["acquirable only" if st.acquirable_only else "any parcel"]
+        if st.public_only:
             land.append("publicly owned")
-        if p.exclude_existing_parks:
+        if st.exclude_existing_parks:
             land.append("not existing parks")
-        target = self.target_mode.currentText()
-        if self.target_mode.currentIndex() > 0:
-            target += f" {self.target_val.value():g}"
-        suit = html.escape(lyr.name() if lyr else "—")
-        rules = (f"≥ {p.min_zone_ha:g} ha, ≥ {p.min_width_m:g} m wide, "
-                 f"{p.building_setback_m:g} m from buildings, compactness ≥ "
-                 f"{p.min_compactness:g}")
+        target = {"all": "Every valid zone", "add_ha": f"Add {st.target_value:g} ha",
+                  "add_pct": f"Increase park area by {st.target_value:g}%"}[st.target_mode]
+        suit = html.escape(st.suitability_layer or "—")
+        rules = (f"≥ {st.min_zone_ha:g} ha, ≥ {st.min_width_m:g} m wide, "
+                 f"{st.building_setback_m:g} m from buildings, {st.road_setback_m:g} m from "
+                 f"the street, compactness ≥ {st.min_compactness:g}; small zones merged "
+                 + (f"within {st.absorb_gap_m:g} m" if st.absorb_gap_m > 0 else "— off"))
         rows = [("Study area", where),
-                ("Suitability", f"{suit} ≥ {p.threshold:.2f}"),
+                ("Suitability", f"{suit} ≥ {st.threshold:.2f}"),
                 ("Land", f"{n_d} zoning district{'s' if n_d != 1 else ''}; "
                          + ", ".join(land)),
                 ("Rules", rules),
@@ -1247,29 +1260,104 @@ class HcdDock(QDockWidget):
         return ("polygons_gdf", layer_to_gdf(lyr), field)
 
     # ------------------------------------------------------------- params
-    def params(self):
-        from hcd_core.engine.zoning import ZoneParams
-
-        target = None
-        mode, val = self.target_mode.currentIndex(), self.target_val.value()
-        if mode == 1:
-            target = val
-        elif mode == 2 and self.ctx is not None:
-            base = self._baseline_park_ha()
-            target = base * val / 100 if base else None
-        return ZoneParams(
+    # ------------------------------------------------------------- settings
+    def settings(self) -> DockSettings:
+        """Read every choice on every page into one object (see settings.py)."""
+        c = self._selected_city()
+        if self.comm_rb.isChecked():
+            scope = "boundary" if self._custom_area is not None else "tracts"
+        else:
+            scope = "city"
+        lyr = self._suit_layer()
+        field = self.field_combo.currentText()
+        fields_ = [f.name() for f in lyr.fields()] if lyr is not None and \
+            lyr.type() == Qgis.LayerType.Vector else []
+        return DockSettings(
+            city_geoid=c.geoid if c is not None else None,
+            scope=scope,
+            tracts=tuple(self._checked_tracts()) if scope == "tracts" else (),
+            community_name=self.comm_name.text().strip(),
+            suitability_layer=lyr.name() if lyr is not None else None,
+            score_field=field if field in fields_ else None,
             threshold=self.thr_slider.value() / 100,
-            eligible_districts=self._checked_districts(),
+            districts=self._checked_districts(),
             acquirable_only=self.acq_chk.isChecked(),
-            exclude_existing_parks=self.parks_chk.isChecked(),
             public_only=self.public_chk.isChecked(),
-            building_setback_m=self.setback.value(),
-            smooth_m=self.smooth.value(),
+            exclude_existing_parks=self.parks_chk.isChecked(),
             min_zone_ha=self.min_ha.value(),
             min_width_m=self.min_w.value(),
+            building_setback_m=self.setback.value(),
+            road_setback_m=self.road_setback.value(),
+            absorb_gap_m=self.absorb_gap.value(),
+            smooth_m=self.smooth.value(),
             min_compactness=self.compact.value(),
-            target_ha=target,
+            target_mode=TARGET_MODES[self.target_mode.currentIndex()],
+            target_value=self.target_val.value(),
         )
+
+    def apply_settings(self, st: DockSettings) -> None:
+        """Write a DockSettings back into the pages. The city and a boundary-layer
+        community are not restored (they need a load / a layer); tracts are."""
+        if st.scope == "tracts" and st.tracts and self.ctx is not None:
+            self.comm_rb.setChecked(True)
+            self.preset_combo.setCurrentIndex(self.preset_combo.count() - 1)
+            self._custom_area = None
+            self._set_tracts(st.tracts)
+        elif st.scope == "city":
+            self.whole_rb.setChecked(True)
+        self.comm_name.setText(st.community_name)
+        if st.suitability_layer:
+            i = next((k for k in range(self.suit_combo.count())
+                      if self.suit_combo.itemText(k)[2:] == st.suitability_layer), -1)
+            if i >= 0:
+                self.suit_combo.setCurrentIndex(i)
+        if st.score_field and self.field_combo.findText(st.score_field) >= 0:
+            self.field_combo.setCurrentText(st.score_field)
+        self.thr_slider.setValue(round(st.threshold * 100))
+        self._check_districts(None)
+        if st.districts is not None:
+            keep = set(st.districts)
+            for it in self._district_items():
+                it.setCheckState(Qt.CheckState.Checked if it.data(Qt.ItemDataRole.UserRole)
+                                 in keep else Qt.CheckState.Unchecked)
+        self.acq_chk.setChecked(st.acquirable_only)
+        self.public_chk.setChecked(st.public_only)
+        self.parks_chk.setChecked(st.exclude_existing_parks)
+        for w, v in ((self.min_ha, st.min_zone_ha), (self.min_w, st.min_width_m),
+                     (self.setback, st.building_setback_m),
+                     (self.road_setback, st.road_setback_m),
+                     (self.absorb_gap, st.absorb_gap_m), (self.smooth, st.smooth_m),
+                     (self.compact, st.min_compactness), (self.target_val, st.target_value)):
+            w.setValue(v)
+        self.target_mode.setCurrentIndex(TARGET_MODES.index(st.target_mode))
+        self._preview_threshold()
+        self._refresh()
+
+    def _load_settings_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Reuse settings", os.path.expanduser("~"),
+                                              "HCD export (*.json)")
+        if not path:
+            return
+        try:
+            with open(path) as f:
+                meta = json.load(f)
+            st = DockSettings.from_dict(meta.get("settings") or {})
+        except (OSError, ValueError) as e:
+            self._error(f"Could not read settings: {e}")
+            return
+        if not meta.get("settings"):
+            self._error("That file has no saved settings (exported before v0.3).")
+            return
+        self.apply_settings(st)
+        self._describe_settings()
+        self.iface.messageBar().pushMessage(TAG, f"Settings loaded from {path}",
+                                            level=Qgis.MessageLevel.Success, duration=5)
+
+    def params(self):
+        """The engine's ZoneParams for the current settings."""
+        st = self.settings()
+        base = self._baseline_park_ha() if st.target_mode == "add_pct" and self.ctx else None
+        return st.zone_params(base)
 
     def _baseline_park_ha(self) -> float:
         import shapely
@@ -1384,11 +1472,13 @@ class HcdDock(QDockWidget):
         row("Park area", f"{s['baseline_park_ha']:.0f} ha → "
                          f"<b>+{(s.get('pct_increase') or 0):.0f}%</b>")
         if impact:
-            row("Live ≤ 400 m from a park",
-                f"{impact['pct_within_400m_before']:.0f}% → "
-                f"<b>{impact['pct_within_400m_after']:.0f}%</b>",
-                f"+{impact['residents_gaining_access']:,} residents (straight-line, best case;"
-                f" only parks ≥ {MIN_PARK_HA:g} ha count)")
+            pct = impact.get("pct_change")
+            row("Park within 400 m of home",
+                f"{impact['park_ha_within_400m_before']:.2f} → "
+                f"<b>{impact['park_ha_within_400m_after']:.2f} ha</b> on average"
+                + (f" (<b>+{pct:.0f}%</b>)" if pct else ""),
+                f"{impact['residents_gaining_park_area']:,} of {impact['pop_in_study_area']:,} "
+                "residents get more park within reach (straight line, parks of any size)")
         if s.get("n_alternate"):
             row("Backups", f"{s['n_alternate']} zones",
                 "pass every rule but weren't needed to reach the target")
@@ -1615,7 +1705,8 @@ class HcdDock(QDockWidget):
                                 prk)
             z = validate_zones(z, p, buildings=ctx.layers.get("buildings"), parks=prk,
                                study_area=ctx.study_area_wgs84, crs=ctx.crs,
-                               eligible_districts=p.eligible_districts)
+                               eligible_districts=p.eligible_districts,
+                               parcels=ctx.layers["parcels"])
             # ids for new polygons; status follows the gate, ranks are left as they were
             used = [int(str(x)[1:]) for x in z["zone_id"].dropna()
                     if str(x).startswith("N") and str(x)[1:].isdigit()]
@@ -1686,7 +1777,8 @@ class HcdDock(QDockWidget):
         gdf[gdf["status"] == "proposed"].to_file(path, layer="proposed_zones", driver="GPKG")
         gdf.to_file(path, layer="all_zones", driver="GPKG")
         sa = self.ctx.known_study_area if self.ctx is not None else None
-        meta = {"package": self.package, "params": self.params().to_dict(),
+        meta = {"package": self.package, "settings": self.settings().to_dict(),
+                "params": self.params().to_dict(),
                 "study_area": {"key": getattr(sa, "key", None),
                                "label": getattr(sa, "label", None),
                                "parent": getattr(sa, "parent", None),

@@ -139,6 +139,10 @@ def test_near_westside_search(dock):
         dock.ctx.crs).iloc[0].buffer(1.0)
     assert z[z.status == "proposed"].within(area).all()
     assert "Near Westside" in dock.summary.text()
+    assert "Park within 400 m of home" in dock.summary.text()
+    imp = dock.last_task.impact
+    assert imp["park_ha_within_400m_after"] > imp["park_ha_within_400m_before"]
+    assert imp["residents_gaining_park_area"] > 0
     assert dock.table.rowCount() >= s["n_proposed"]
     _shot(dock, "8_review")
 
@@ -155,6 +159,8 @@ def test_revalidate_and_export(dock, tmp_path, monkeypatch):
 
     meta = json.loads(out.with_suffix(".json").read_text())
     assert meta["study_area"]["tracts"] == ["003000", "003900", "004000"]
+    assert meta["settings"]["road_setback_m"] == dock.road_setback.value()
+    assert meta["settings"]["tracts"] == ["003000", "003900", "004000"]
     assert meta["study_area"]["parent"] == "syracuse_city"
 
 
@@ -197,3 +203,21 @@ def test_plugin_reload_cleanup(dock):
     dock.wizard.go(dock.wizard.index_of("data"))
     assert dock.iface.mapCanvas().mapTool() is not dock._pick_tool  # handed back
     assert isinstance(dock._tracts_layer, QgsVectorLayer)
+
+
+def test_settings_round_trip_through_the_pages(dock):
+    """apply_settings(settings()) is the identity, and settings drive the search."""
+    from hcd_qgis.settings import DockSettings
+
+    before = dock.settings()
+    changed = DockSettings.from_dict({**before.to_dict(), "threshold": 0.45,
+                                      "road_setback_m": 6.0, "absorb_gap_m": 0.0,
+                                      "public_only": True, "target_mode": "add_ha",
+                                      "target_value": 1.5})
+    dock.apply_settings(changed)
+    assert dock.settings() == changed
+    p = dock.params()
+    assert (p.threshold, p.road_setback_m, p.absorb_gap_m, p.target_ha) == (0.45, 6.0, 0.0,
+                                                                              1.5)
+    dock.apply_settings(before)
+    assert dock.settings() == before

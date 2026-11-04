@@ -68,13 +68,13 @@ Carried from M0 spikes. Move items into issues once the repo is on GitHub.
 - [x] **Community study area** — census tracts / boundary layer; Near Westside preset
       (0011).
 - [x] **Wizard UI** — one page per step, Back / Next, gated Next (0011).
-- [ ] Keep all dock settings in one state object, separate from the widgets, before the
-      next layout redesign. (0011)
-- [ ] Minimum zone size vs the 0.5 ha access floor: community zones of 0.2–0.5 ha add
-      park area but no residents within 400 m. Ask Prof. Xun. (0007, 0011)
-- [ ] Park setback from the road right-of-way (parcel edges facing a street).
-- [ ] `absorb_small_zones`: merge sub-minimum zones into an accepted neighbour, never
-      across a street.
+- [x] Keep all dock settings in one state object (`hcd_qgis/settings.py`); exports carry
+      it and *Reuse settings from an export…* reloads it.
+- [x] Access measure without a size floor: park area within 400 m (0012).
+- [x] Park setback from the road right-of-way (parcel edges facing a street) (0013).
+- [x] `absorb_small_zones` (0013). No effect on the Syracuse sample: small zones are
+      isolated lots. User-directed merges belong in the edit step.
+- [ ] Confirm the road setback distance (3 m provisional) with Prof. Xun. (0013)
 - [ ] Two-stage suitability: rule tree (eligibility) → weighted average (score).
 - [ ] Edit agent: typed edit operations → `build_edit_script` → preview / accept / undo.
 - [ ] Data-quality checks per community (now measured for the whole city).

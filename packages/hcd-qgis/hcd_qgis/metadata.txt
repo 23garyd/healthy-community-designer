@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Delineate and validate proposed greenspace zones from a suitability surface, zoning and parcels.
 about=Takes a suitability surface (raster or polygons), restricts it to eligible zoning districts and acquirable parcels, carves out buildings and existing parks, cleans the result into park-shaped zones, checks every zone against a validation gate, and ranks them against a greenspace target. Pre-release.
-version=0.2.0
+version=0.3.0
 author=Gary Ding
 email=garyding5678@gmail.com
 category=Plugins
@@ -15,5 +15,6 @@ deprecated=False
 hasProcessingProvider=no
 tags=greenspace,parks,zoning,planning,health,urban
 changelog=
+  0.3.0 Road setback from the street right-of-way; merging of small zones; access shown as park area within 400 m with no minimum park size; settings saved with exports and reusable.
   0.2.0 Step-by-step wizard (Back / Next); community-scale study area from census tracts or a boundary layer, with a Near Westside preset (decision 0011).
   0.1.0 Zone designer dock, Syracuse citywide sample.

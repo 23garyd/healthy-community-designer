@@ -47,6 +47,9 @@ def zone_html(f, parcel_info: dict) -> str:
         (f" <span style='color:#777'>({e(g['zoning_mix'])})</span>"
          if g.get("zoning_mix") and "," in g["zoning_mix"] else ""))
     row("Parcels", f"{g.get('n_parcels') or 0} ({g.get('n_public') or 0} publicly owned)")
+    if g.get("n_absorbed"):
+        n = int(g["n_absorbed"])
+        row("Merged", f"includes {n} small zone{'s' if n != 1 else ''} next to it")
     row("Nearest existing park", _fmt(g.get("dist_to_park_m"), 0, " m"))
     row("Shape (compactness)", _fmt(g.get("compactness")))
     out.append("</table>")

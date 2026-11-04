@@ -36,12 +36,19 @@ the page is complete, and the reason is shown just above it.
    threshold slider previews what counts as suitable.
 5. **Eligible land.** ReZone districts, acquirable only, publicly owned only, exclude
    existing parks.
-6. **Zone rules and target.** The validation gate (size, width, setback, smoothing,
-   compactness) and the target: every valid zone, +N ha, or +N % park area.
+6. **Zone rules and target.** The validation gate (size, width, building setback, road
+   setback from the right-of-way, small-zone merge distance, smoothing, compactness) and
+   the target: every valid zone, +N ha, or +N % park area.
 7. **Search.** A summary of every choice, then *Search* (background task). Results open
    when it finishes.
-8. **Results, edits and export.** Summary, zone table, click-a-zone popup. *Edit zones*
-   → reshape or draw → *Re-validate edits* → *Export…* (`.gpkg` + `.json`).
+8. **Results, edits and export.** Summary (including average park area within 400 m of
+   home, before → after, [0012](../../docs/decisions/0012-access-park-area-within-reach.md)),
+   zone table, click-a-zone popup. *Edit zones* → reshape or draw → *Re-validate edits* →
+   *Export…* (`.gpkg` + `.json` with the full settings; *Reuse settings from an export…*
+   on the Search step loads them back).
+
+Every choice on every page is one `DockSettings` object (`settings.py`); the search,
+the summary and the export read only from it.
 
 The steps are the `PAGES` table at the top of `dock.py`; `wizard.py` holds the generic
 Back/Next container.
