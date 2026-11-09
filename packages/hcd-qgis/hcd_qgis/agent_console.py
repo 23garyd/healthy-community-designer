@@ -117,7 +117,12 @@ class _AskTask(QgsTask):
 
 class AssistantSession:
     def __init__(self, dock, *, api_key: str | None = None, model: str | None = None):
-        from hcd_core.agent import DEFAULT_MODEL, DesignAgent, DesignWorkspace, make_client
+        from hcd_core.agent import (
+            DEFAULT_MODEL,
+            DesignAgent,
+            DesignWorkspace,
+            make_client,
+        )
 
         ctx = dock.ctx
         if ctx is None:

@@ -111,10 +111,12 @@ def test_cache_pickle_fallback(sa, cache, monkeypatch):
     import builtins
     real = builtins.__import__
 
-    def no_arrow(name, *a, **k):
-        if name == "pyarrow":
+    # Hide pyarrow from the cache module only: pandas >= 3.1 imports pyarrow internally
+    # (arrow-backed strings), so blocking it everywhere breaks pandas itself.
+    def no_arrow(name, globals=None, *a, **k):
+        if name == "pyarrow" and (globals or {}).get("__name__") == "hcd_core.data.cache":
             raise ImportError
-        return real(name, *a, **k)
+        return real(name, globals, *a, **k)
     monkeypatch.setattr(builtins, "__import__", no_arrow)
     gdf = local_gdf([dict(a=1, geometry=sq(0, 0, 10))])
     p = StaticProvider("pk", gdf, cache=cache)
