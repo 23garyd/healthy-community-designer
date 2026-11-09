@@ -59,11 +59,33 @@ def _normalise(scores: np.ndarray) -> np.ndarray:
     return (scores - lo) / (hi - lo) if hi > lo else np.ones_like(scores)
 
 
-def suitability_from_raster(r: Raster, threshold: float, crs: str) -> gpd.GeoDataFrame:
+def _window(r: Raster, a: np.ndarray, within, crs: str):
+    """Crop the (already normalised) array to the cells around ``within`` (a geometry in
+    ``crs``), returning the cropped array and its geotransform."""
+    x0, dx, _, y0, _, dy = r.transform
+    box = gpd.GeoSeries([within], crs=crs).to_crs(r.crs_wkt).total_bounds
+    xmin, ymin, xmax, ymax = box
+    c0 = max(int(np.floor((xmin - x0) / dx)) - 1, 0)
+    c1 = min(int(np.ceil((xmax - x0) / dx)) + 1, a.shape[1])
+    r0 = max(int(np.floor((ymax - y0) / dy)) - 1, 0)   # dy < 0: top row = max y
+    r1 = min(int(np.ceil((ymin - y0) / dy)) + 1, a.shape[0])
+    if c0 >= c1 or r0 >= r1:
+        return a[:0, :0], r.transform
+    return a[r0:r1, c0:c1], (x0 + c0 * dx, dx, 0.0, y0 + r0 * dy, 0.0, dy)
+
+
+def suitability_from_raster(r: Raster, threshold: float, crs: str, within=None
+                            ) -> gpd.GeoDataFrame:
     """Cells with score ≥ ``threshold`` → dissolved polygons, plus the cell centres and
-    scores (kept on ``gdf.attrs['cells']``) for zonal means later."""
+    scores (kept on ``gdf.attrs['cells']``) for zonal means later.
+
+    ``within`` (a geometry in ``crs``) limits the work to the cells around a smaller
+    study area. Scores are normalised over the **whole** raster first, so a community
+    sees the same scores as the city it was cut from (decision 0011)."""
     a = _normalise(r.array.copy())
     x0, dx, _, y0, _, dy = r.transform
+    if within is not None:
+        a, (x0, dx, _, y0, _, dy) = _window(r, a, within, crs)
     rows, cols = np.nonzero(np.nan_to_num(a, nan=-1) >= threshold)
     src_crs = gpd.GeoSeries([], crs=r.crs_wkt).crs or crs
     if rows.size == 0:
@@ -85,16 +107,20 @@ def suitability_from_raster(r: Raster, threshold: float, crs: str) -> gpd.GeoDat
 
 
 def suitability_from_polygons(gdf: gpd.GeoDataFrame, threshold: float, crs: str,
-                              score_field: str = "score") -> gpd.GeoDataFrame:
+                              score_field: str = "score", within=None) -> gpd.GeoDataFrame:
     """Polygon deliverable → same normalised form. If there is no score field, every
-    polygon is treated as fully suitable (score 1)."""
+    polygon is treated as fully suitable (score 1). ``within`` (a geometry in ``crs``)
+    keeps only polygons that touch it; scores are normalised over all of them first."""
     g = gdf.to_crs(crs)
     if score_field in g.columns:
         s = _normalise(g[score_field].astype(float).to_numpy())
     else:
         s = np.ones(len(g))
     g = gpd.GeoDataFrame({"score": s}, geometry=g.geometry.make_valid().values, crs=crs)
-    g = g[g["score"] >= threshold].reset_index(drop=True)
+    g = g[g["score"] >= threshold]
+    if within is not None and len(g):
+        g = g.iloc[sorted(g.sindex.query(within, predicate="intersects"))]
+    g = g.reset_index(drop=True)
     # zonal means use polygon centroids weighted by area
     c = g.geometry.representative_point()
     g.attrs["cells"] = (c.x.to_numpy(), c.y.to_numpy(), g["score"].to_numpy())

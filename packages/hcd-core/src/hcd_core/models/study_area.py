@@ -34,9 +34,17 @@ class StudyArea:
     #: GeoJSON file (WGS84) with the study boundary; when set it replaces the circle.
     #: Relative paths resolve against ``hcd_core/models/boundaries``.
     boundary_file: str | None = None
+    #: Boundary given directly (WGS84) — a community made of census tracts or drawn by the
+    #: user (decision 0011). Takes precedence over ``boundary_file``.
+    boundary_geom: BaseGeometry | None = field(default=None, hash=False, compare=False,
+                                               repr=False)
+    #: Key of the study area this one was cut from (a community's city), if any.
+    parent: str | None = None
 
     @cached_property
     def boundary(self) -> BaseGeometry | None:
+        if self.boundary_geom is not None:
+            return self.boundary_geom
         if not self.boundary_file:
             return None
         p = Path(self.boundary_file)
@@ -83,7 +91,10 @@ class StudyArea:
         d = asdict(self)
         d.pop("label", None)
         d.pop("aliases", None)
-        if d.get("boundary_file") is None:
+        has_geom = d.pop("boundary_geom", None) is not None
+        if d.get("parent") is None:
+            d.pop("parent", None)  # keeps pre-0011 cache keys stable
+        if d.get("boundary_file") is None and not has_geom:
             d.pop("boundary_file", None)  # keeps pre-0009 cache keys stable
         else:
             d["boundary_file"] = hashlib.sha1(self.polygon.wkb).hexdigest()[:12]

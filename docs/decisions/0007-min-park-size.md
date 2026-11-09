@@ -24,3 +24,8 @@ only if it is ≥0.5 ha. Any-size coverage and 0.1 / 2 ha counts are still repor
 - At this floor OSM and ParkServe agree closely in Syracuse (57.9% vs 52.2%), where they
   disagree by 52% on total area — the disagreement is mostly small polygons.
 - Revisit with network walk-sheds (M2); the floor may interact with walk distance.
+
+## Addendum (2026-11-03)
+The zone designer's before/after access figure no longer uses this floor. It reports
+park area within reach, with parks of any size (0012). The floor still applies to the M1
+`hcd describe` coverage report and to candidate-site supply.
