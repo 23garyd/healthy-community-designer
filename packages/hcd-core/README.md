@@ -13,6 +13,8 @@ hcd_core/
   data/http.py             arcgis_query (paginated), overpass (3 mirrors)
   data/providers/          parcels, buildings, osm (ped network), parks, acs
   describe.py              describe_community → CommunityProfile
+  agent/                   design assistant (decision 0014): DesignWorkspace (deterministic
+                           edits + gate), ToolRunner (Claude tools), DesignAgent (tool loop)
 ```
 
 Tests are fully offline (`tests/conftest.py` blocks real HTTP).
