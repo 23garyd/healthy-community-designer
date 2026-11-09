@@ -1,5 +1,8 @@
-"""Phase-1 entry point for the design assistant: drive it from the QGIS Python console
-(decision 0014). The chat panel in the wizard (phase 3) will call the same methods.
+"""The design-assistant session inside QGIS (decision 0014), and a console entry point.
+
+``AssistantSession`` is shared by the wizard's **Design with AI** page
+(``assistant_panel.py``) and the QGIS Python console. The panel passes callbacks; the
+console prints.
 
 In the QGIS Python console, with the HCD dock open, a study area chosen and a zone
 search run:
@@ -60,6 +63,7 @@ def _types():
 
 _S, _D, _B = _types()
 TAG = "HCD assistant"
+GROUP = "Healthy Community Designer"
 FIELDS = [("proposal_id", _S), ("action", _S), ("target", _S), ("name", _S), ("status", _S),
           ("area_ha", _D), ("valid", _B), ("issues", _S), ("rationale", _S)]
 PENDING_STYLE = {
@@ -91,6 +95,20 @@ def _find_dock():
     raise RuntimeError("open the Healthy Community Designer dock first")
 
 
+def _all_zones(layer):
+    """Every zone, including rejected ones the dock may be hiding with a layer filter
+    ("Show rejected zones" off): Claude needs those to merge small zones."""
+    subset = layer.subsetString()
+    try:
+        if subset:
+            layer.setSubsetString("")
+        z = layer_to_gdf(layer)
+    finally:
+        if subset:
+            layer.setSubsetString(subset)
+    return z[z.geometry.notna()]
+
+
 class _AskTask(QgsTask):
     def __init__(self, session, text: str):
         super().__init__(f"{TAG}: thinking…", QgsTask.Flag.CanCancel)
@@ -112,11 +130,20 @@ class _AskTask(QgsTask):
         except Exception:  # noqa: BLE001
             self.session._task = None
             _log(traceback.format_exc(), Qgis.MessageLevel.Critical)
-            print("Could not show the reply — see Log Messages ▸ HCD assistant")
+            self.session._say("Could not show the reply — see Log Messages ▸ HCD assistant")
 
 
 class AssistantSession:
-    def __init__(self, dock, *, api_key: str | None = None, model: str | None = None):
+    """One conversation about one study area.
+
+    ``on_reply(TurnResult)`` and ``on_error(message)`` run on the GUI thread;
+    ``on_event(kind, data)`` runs on the **worker** thread (marshal it to the GUI with a
+    Qt signal before touching widgets). With ``quiet=False`` everything is also printed,
+    for use from the Python console.
+    """
+
+    def __init__(self, dock, *, api_key: str | None = None, model: str | None = None,
+                 on_reply=None, on_error=None, on_event=None, quiet: bool = False):
         from hcd_core.agent import (
             DEFAULT_MODEL,
             DesignAgent,
@@ -124,6 +151,8 @@ class AssistantSession:
             make_client,
         )
 
+        self.quiet = quiet
+        self.on_reply, self.on_error, self.on_event = on_reply, on_error, on_event
         ctx = dock.ctx
         if ctx is None:
             raise RuntimeError("load a study package in the dock first")
@@ -132,11 +161,10 @@ class AssistantSession:
             raise RuntimeError("the study area is not a known city or community")
         zones = None
         if dock.zones_layer is not None:
-            zones = layer_to_gdf(dock.zones_layer)
-            zones = zones[zones.geometry.notna()]
+            zones = _all_zones(dock.zones_layer)
         else:
-            print("No zone search yet: the assistant can expand parks and build parks from "
-                  "parcels, but has no candidate zones. Run a search for those.")
+            self._say("No zone search yet: the assistant can expand parks and build parks "
+                      "from parcels, but has no candidate zones. Run a search for those.")
         self.dock = dock
         self.ws = DesignWorkspace(ctx.layers, area, zones=zones, params=dock.params())
         stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -146,16 +174,26 @@ class AssistantSession:
                                  on_event=self._on_event)
         self._task = None
         self.last = None
-        self.pending_layer = self._memory_layer("HCD proposals")
-        self.design_layer = self._memory_layer("HCD design")
-        self._style()
-        print(f"Assistant ready on {area.label} — {len(self.ws.parks)} parks, "
-              f"{0 if zones is None else len(zones)} candidate zones. Log: {self.log_path}")
+        self._layers: dict[str, QgsVectorLayer] = {}
+        self._say(f"Assistant ready on {area.label} — {len(self.ws.parks)} parks, "
+                  f"{0 if zones is None else len(zones)} candidate zones. Log: {self.log_path}")
+
+    @property
+    def busy(self) -> bool:
+        return self._task is not None
+
+    @property
+    def pending_layer(self) -> QgsVectorLayer:
+        return self._layer("HCD proposals")
+
+    @property
+    def design_layer(self) -> QgsVectorLayer:
+        return self._layer("HCD design")
 
     # ------------------------------------------------------------------ person
     def ask(self, text: str, wait: bool = False):
         if self._task is not None:
-            print("Still working on the previous message…")
+            self._say("Still working on the previous message…")
             return None
         if wait:
             r = self.agent.send(text)
@@ -163,8 +201,15 @@ class AssistantSession:
             return r
         self._task = _AskTask(self, text)
         QgsApplication.taskManager().addTask(self._task)
-        print("…sent. The reply will print here.")
+        self._say("…sent. The reply will print here.")
         return None
+
+    def cancel(self) -> None:
+        """Stop waiting for the current reply (the request itself may still finish)."""
+        t, self._task = self._task, None
+        if t is not None:
+            t.session = _Detached()
+            t.cancel()
 
     def answer(self, text: str, wait: bool = False):
         return self.ask(text, wait=wait)
@@ -172,24 +217,24 @@ class AssistantSession:
     def apply(self, *ids: str):
         done = self.agent.confirm(list(ids))
         self._refresh_layers()
-        print(f"Applied {', '.join(done) or 'nothing'} · " + self._status_line())
+        self._say(f"Applied {', '.join(done) or 'nothing'} · " + self.status_line())
         return done
 
     def reject(self, *ids: str):
         self.agent.confirm([], list(ids))
         self._refresh_layers()
-        print(f"Rejected {', '.join(ids)}")
+        self._say(f"Rejected {', '.join(ids)}")
 
     def apply_plan(self):
         """Apply every proposal in the last plan Claude submitted."""
         if not self.last or not self.last.plan:
-            print("No plan to apply.")
+            self._say("No plan to apply.")
             return []
         return self.apply(*self.last.plan["proposal_ids"])
 
     def status(self) -> dict:
         s = self.ws.status()
-        print(self._status_line())
+        self._say(self.status_line())
         return s
 
     def proposals(self):
@@ -200,25 +245,37 @@ class AssistantSession:
     def save(self, path: str | None = None) -> str:
         path = path or os.path.join(runs_dir(), f"design_{time.strftime('%Y%m%d_%H%M%S')}.gpkg")
         self.agent.save_design(path)
-        print(f"Saved {path} (+ _replay.py)")
+        self._say(f"Saved {path} (+ _replay.py)")
         return path
 
     def usage(self) -> dict:
-        print(f"{self.agent.n_requests} requests · {self.agent.usage}")
+        self._say(f"{self.agent.n_requests} requests · {self.agent.usage}")
         return self.agent.usage
 
     # --------------------------------------------------------------- internals
+    def _say(self, msg: str) -> None:
+        if not self.quiet:
+            print(msg)
+
     def _done(self, task: _AskTask, ok: bool) -> None:
         self._task = None
         if not ok:
-            print("The assistant failed — see Log Messages ▸ HCD assistant")
-            _log(task.error or "cancelled", Qgis.MessageLevel.Critical)
+            err = (task.error or "cancelled").strip()
+            _log(err, Qgis.MessageLevel.Critical)
+            short = err.splitlines()[-1] if err else "cancelled"
+            self._say("The assistant failed — see Log Messages ▸ HCD assistant")
+            if self.on_error is not None:
+                self.on_error(short)
             return
         self._show(task.result)
 
     def _show(self, r) -> None:
         self.last = r
         self._refresh_layers()
+        if self.on_reply is not None:
+            self.on_reply(r)
+        if self.quiet:
+            return
         print("\n" + (r.text or "(no reply text)"))
         if r.question:
             opts = " / ".join(r.question.get("options") or [])
@@ -229,15 +286,17 @@ class AssistantSession:
                   + "  → hcd.apply('A1', …) or hcd.apply_plan()")
         elif r.new_proposals:
             print("\nNew: " + ", ".join(r.new_proposals) + "  → hcd.apply('…') / hcd.reject('…')")
-        print(f"[{r.seconds}s · {len(r.tool_calls)} tool calls · {self._status_line()}]")
+        print(f"[{r.seconds}s · {len(r.tool_calls)} tool calls · {self.status_line()}]")
 
     def _on_event(self, kind: str, data: dict) -> None:
-        # worker thread: log only (the message log is thread-safe)
+        # worker thread: the message log is thread-safe; widgets are not (see on_event)
         if kind == "tool_end":
             _log(f"{data['name']} {'ok' if data['ok'] else 'ERROR ' + str(data.get('error'))} "
                  f"({data['ms']} ms)")
+        if self.on_event is not None:
+            self.on_event(kind, data)
 
-    def _status_line(self) -> str:
+    def status_line(self) -> str:
         s = self.ws.status()
         g = s.get("goal")
         line = (f"parks {s['baseline_park_ha']} ha · applied +{s['applied_added_ha']} ha "
@@ -246,25 +305,50 @@ class AssistantSession:
             line += f" · goal +{g['target_added_ha']} ha"
         return line
 
-    def _memory_layer(self, name: str) -> QgsVectorLayer:
-        for lyr in QgsProject.instance().mapLayersByName(name):
-            QgsProject.instance().removeMapLayer(lyr.id())
+    def _layer(self, name: str) -> QgsVectorLayer:
+        """The session's memory layer ``name``, (re)created if the user removed it."""
+        lyr = self._layers.get(name)
+        try:
+            if lyr is not None and QgsProject.instance().mapLayer(lyr.id()) is lyr:
+                return lyr
+        except RuntimeError:  # C++ object already deleted
+            pass
+        for old in QgsProject.instance().mapLayersByName(name):
+            if old is lyr or old.customProperty("hcd_assistant") != "1":
+                continue
+            if name == "HCD proposals":
+                # another session's pending proposals mean nothing to this one
+                QgsProject.instance().removeMapLayer(old.id())
+            else:
+                # applied work from an earlier session stays on the map
+                old.setName(f"{name} · earlier session")
         lyr = QgsVectorLayer(f"MultiPolygon?crs={self.ws.crs}", name, "memory")
+        lyr.setCustomProperty("hcd_assistant", "1")
         pr = lyr.dataProvider()
         pr.addAttributes([QgsField(n, t) for n, t in FIELDS])
         lyr.updateFields()
-        QgsProject.instance().addMapLayer(lyr)
+        self._style(lyr, pending=name == "HCD proposals")
+        QgsProject.instance().addMapLayer(lyr, False)
+        group = None
+        try:
+            group = self.dock._group(GROUP)
+        except Exception:  # noqa: BLE001 — a dock stand-in without groups
+            group = None
+        (group or QgsProject.instance().layerTreeRoot()).insertLayer(0, lyr)
+        self._layers[name] = lyr
         return lyr
 
-    def _style(self) -> None:
-        cats = [QgsRendererCategory(k == "true", QgsFillSymbol.createSimple(
-            {a: b for a, b in v.items() if a != "label"}), v["label"])
-            for k, v in PENDING_STYLE.items()]
-        self.pending_layer.setRenderer(QgsCategorizedSymbolRenderer("valid", cats))
+    @staticmethod
+    def _style(lyr: QgsVectorLayer, pending: bool) -> None:
         from qgis.core import QgsSingleSymbolRenderer
 
-        self.design_layer.setRenderer(QgsSingleSymbolRenderer(
-            QgsFillSymbol.createSimple(APPLIED_STYLE)))
+        if pending:
+            cats = [QgsRendererCategory(k == "true", QgsFillSymbol.createSimple(
+                {a: b for a, b in v.items() if a != "label"}), v["label"])
+                for k, v in PENDING_STYLE.items()]
+            lyr.setRenderer(QgsCategorizedSymbolRenderer("valid", cats))
+        else:
+            lyr.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(APPLIED_STYLE)))
 
     def _fill(self, layer: QgsVectorLayer, gdf) -> None:
         import shapely
@@ -294,6 +378,20 @@ class AssistantSession:
         self._fill(self.design_layer, self.ws.design_layer(("applied",)))
 
 
+class _Detached:
+    """Stands in for a session that stopped waiting: a late reply goes nowhere."""
+
+    def _done(self, *_):
+        pass
+
+    def _say(self, *_):
+        pass
+
+
 def start(api_key: str | None = None, model: str | None = None) -> AssistantSession:
-    """Start an assistant session on the open HCD dock."""
+    """Start an assistant session on the open HCD dock (from the Python console)."""
+    if api_key is None:
+        from .assistant_key import api_key as find_key
+
+        api_key = find_key()[0]
     return AssistantSession(_find_dock(), api_key=api_key, model=model)

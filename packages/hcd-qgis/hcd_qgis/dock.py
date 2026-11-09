@@ -1,7 +1,8 @@
 """The Healthy Community Designer dock — a step-by-step wizard (one page per step):
 
   city → study area (whole city or a community, decision 0011) → data check →
-  suitability → eligible land → rules & target → search → results, edits & export.
+  suitability → eligible land → rules & target → search → results, edits & export →
+  design with AI (Claude proposes edits, the planner applies them; decision 0014).
 
 The page list is ``PAGES`` below; each page's widgets are built by its ``_page_*`` method
 and its Next button is gated by its ``_ready_*`` check, so steps can be reordered or
@@ -58,6 +59,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import styles
+from .assistant_panel import AssistantPanel
 from .popup import PickFeatureTool, ZoneInspectTool, ZonePopup, zone_html
 from .qgis_io import (
     layer_to_gdf,
@@ -88,6 +90,7 @@ PAGES = (
     ("rules", "Zone rules and target", "_page_rules", None, None, None),
     ("search", "Search", "_page_search", "_ready_search", None, "_describe_settings"),
     ("review", "Results, edits and export", "_page_review", None, None, None),
+    ("assist", "Design with AI", "_page_assist", "_ready_assist", None, "_enter_assist"),
 )
 
 
@@ -540,6 +543,16 @@ class HcdDock(QDockWidget):
         for b in (self.edit_btn, self.reval_btn, self.ba_btn, self.export_btn):
             b.setEnabled(False)
         return w
+
+    def _page_assist(self) -> QWidget:
+        self.assist = AssistantPanel(self)
+        return self.assist
+
+    def _ready_assist(self):
+        return True if self.ctx is not None else "Load a city first."
+
+    def _enter_assist(self) -> None:
+        self.assist.on_enter()
 
     @staticmethod
     def _dspin(lo, hi, val, step, suffix) -> QDoubleSpinBox:
@@ -1801,6 +1814,8 @@ class HcdDock(QDockWidget):
 
     def cleanup(self) -> None:
         """Called on plugin unload/reload: leave nothing behind that points at this dock."""
+        if getattr(self, "assist", None) is not None:
+            self.assist.cleanup()
         if self._task is not None:
             self._task.on_done = None
             try:

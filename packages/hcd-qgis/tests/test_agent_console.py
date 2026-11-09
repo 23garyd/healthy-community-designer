@@ -99,8 +99,6 @@ def test_session_builds_from_the_dock(session):
     assert "Near Westside" in ws.area.label
     assert ws.zones is not None and ws.zones["valid"].astype(bool).sum() > 0
     assert ws.baseline_ha() == pytest.approx(6.22, abs=0.05)
-    names = [lyr.name() for lyr in QgsProject.instance().mapLayers().values()]
-    assert "HCD proposals" in names and "HCD design" in names
 
 
 def test_ask_runs_in_a_task_and_draws_pending(session, capsys):
@@ -113,6 +111,8 @@ def test_ask_runs_in_a_task_and_draws_pending(session, capsys):
     _pump(lambda: session._task is None)
     out = capsys.readouterr().out
     assert f"Proposed A1 on {zid}." in out and "hcd.apply" in out
+    names = [lyr.name() for lyr in QgsProject.instance().mapLayers().values()]
+    assert "HCD proposals" in names and "HCD design" in names     # created on first reply
     assert session.pending_layer.featureCount() == 1
     f = next(session.pending_layer.getFeatures())
     assert f["proposal_id"] == "A1" and f["status"] == "pending" and f["valid"] in (True, 1)

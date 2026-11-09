@@ -85,5 +85,30 @@ the LLM never writes a coordinate.
   (0012)?
 - **Should a person be able to allow edits across non-acquirable land in bulk**, or only one
   proposal at a time (now: per proposal, via `any_parcel`)?
-- **Phase 3:** a chat page in the wizard. Phase 1 is the console entry point
-  (`hcd_qgis.agent_console`).
+
+## Phase 3: the wizard page (2026-11-08)
+Step 9, **Design with AI** (`hcd_qgis/assistant_panel.py`), on the same
+`AssistantSession` as the console. It has:
+- a chat, where Claude's `ask_user` options become clickable answers;
+- a progress line naming the tool being run;
+- a *Proposals* checklist (a submitted plan arrives ticked) with **Apply ticked** and
+  **Reject ticked**;
+- area added, applied and pending, against the goal;
+- token use;
+- **Save design…**.
+
+Rules:
+- **The gate is a hard block in the UI too:** a proposal that fails it has no tick box, so it
+  can be rejected but never applied.
+- **Navigation is locked while Claude is working** (the wizard's `busy`), so the study area
+  cannot change under a running request.
+- **A new search or study area starts a new conversation.** The earlier session's
+  **HCD design** layer is kept and renamed, not deleted.
+- **The assistant reads every zone,** including rejected ones the dock hides with a layer
+  filter. It needs those to merge small zones.
+- **The key** comes from `ANTHROPIC_API_KEY`, or is pasted once on the page and stored in
+  QGIS's encrypted authentication database. QGIS settings hold only that entry's id.
+
+Tests: 8 headless tests drive the page with a scripted Claude. A live run through the real
+API ("increase park area by 10%") gave a plan of three new parks: +11.3%, goal met after
+**Apply ticked**.

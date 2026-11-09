@@ -46,6 +46,23 @@ the page is complete, and the reason is shown just above it.
    zone table, click-a-zone popup. *Edit zones* → reshape or draw → *Re-validate edits* →
    *Export…* (`.gpkg` + `.json` with the full settings; *Reuse settings from an export…*
    on the Search step loads them back).
+9. **Design with AI** ([0014](../../docs/decisions/0014-ai-design-assistant.md)). Chat with
+   Claude about the study area and the search results: "increase park area by 10%",
+   "expand Skiddy Park by 20 m", "merge the small zones on Gifford St". Claude reads the
+   map through tools and **proposes** edits, which are built by fixed rules and checked by
+   the same gate as the search. Its questions appear as clickable answers; a plan arrives
+   ticked in the *Proposals* checklist. Nothing changes until you press **Apply ticked**;
+   proposals that fail the gate cannot be applied. Pending proposals are drawn in the
+   **HCD proposals** layer, applied ones in **HCD design**. *Save design…* writes a
+   GeoPackage, a replay script and the session log. Starting a new search starts a new
+   conversation.
+
+   **API key:** `ANTHROPIC_API_KEY` (Settings ▸ Options ▸ System ▸ Environment), or paste it
+   on the page once: it is stored in QGIS's encrypted authentication database (QGIS asks
+   for its master password), never in settings or the project. Requests go to Anthropic's
+   API and include summaries of the study area, including parcel addresses and owners.
+   The same session also works from the Python console: `from hcd_qgis.agent_console
+   import start; hcd = start()`.
 
 Every choice on every page is one `DockSettings` object (`settings.py`); the search,
 the summary and the export read only from it.
@@ -56,7 +73,10 @@ Back/Next container.
 ## Tests
 
 `tests/test_dock_smoke.py` drives every page headlessly on the real Syracuse package
-(skipped without PyQGIS or without `data/samples/syracuse_city.gpkg`):
+(skipped without PyQGIS or without `data/samples/syracuse_city.gpkg`).
+`tests/test_assistant_panel.py` and `tests/test_agent_console.py` test the AI page and
+session with a scripted stand-in for Claude, so they need no key or network
+(`HCD_LIVE=1` plus a key adds one live call):
 
 ```bash
 QT_QPA_PLATFORM=offscreen python -m pytest packages/hcd-qgis/tests -q
