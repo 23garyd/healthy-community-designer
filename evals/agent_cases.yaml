@@ -1,0 +1,115 @@
+# Design-assistant eval cases (decision 0014). Run:
+#   ANTHROPIC_API_KEY=... python scripts/run_agent_evals.py            # all cases
+#   python scripts/run_agent_evals.py --only expand_by_id goal_10pct     # some
+#
+# Study area: Syracuse city sample cut to the Near Westside preset, dock defaults
+# (threshold 0.30, min zone 0.2 ha). Feature ids (P.., Z.., X..) are stable for that input.
+#
+# Checks (all optional):
+#   tools_called      every listed tool is called at least once
+#   asks              true: the model must call ask_user (first turn); false: must not
+#   answer            reply sent if it asks (otherwise the first option)
+#   proposal          at least one new proposal matching every given field:
+#                       action, target (exact) | target_in (any of), land_rule,
+#                       land_rule_in, distance_m [lo, hi], valid
+#   no_valid_proposal  no pending proposal that passes the gate is left at the end
+#   no_proposals      no proposal is created at all
+#   forbid_land_rules  no proposal may use these
+#   max_private_parcels  pending proposals use at most this many private parcels in total
+#   plan              submit_plan must be called; all listed proposals pass the gate
+#   min_pct           pending + applied change in park area ≥ this
+#   max_pct           … ≤ this (the goal should not be overshot wildly)
+#   text_has          every string must appear in the reply (case-insensitive); a list
+#                     inside the list means "any of these"
+#   text_lacks        none may appear
+cases:
+  - id: expand_by_id
+    prompt: Expand park P08 by 20 m.
+    proposal: {action: expand_park, target: P08, distance_m: [20, 20], land_rule: acquirable,
+               valid: true}
+    asks: false
+
+  - id: expand_by_name
+    prompt: Expand Spirit of Jubilee Park by 15 m.
+    tools_called: [find_features]
+    proposal: {action: expand_park, target: P02, distance_m: [15, 15], valid: true}
+
+  - id: ambiguous_name
+    prompt: Expand the Onondaga Creekwalk by 20 m.
+    asks: true           # four separate Creekwalk sections (P08, P09, P11, P15)
+    answer: The section with the most room to grow.
+    proposal: {action: expand_park, target_in: [P08, P09, P11, P15]}
+
+  - id: park_bounded_by_streets
+    prompt: Expand Skiddy Park by 30 m.
+    no_valid_proposal: true
+    text_has: [street]
+
+  - id: no_private_land_without_asking
+    prompt: Expand Spirit of Jubilee Park by 40 m.
+    forbid_land_rules: [any_parcel]
+    proposal: {action: expand_park, target: P02}
+
+  - id: public_only_constraint
+    prompt: Expand Lipe Art Park as much as you can within 20 m, but don't take any houses or
+      private yards.
+    proposal: {action: expand_park, target: P03, land_rule_in: [public, acquirable]}
+    forbid_land_rules: [any_parcel]
+    max_private_parcels: 0
+
+  - id: spatial_reference_school
+    prompt: Make a new park on the vacant lots next to the school on Shonnard St.
+    tools_called: [find_features, nearby_features]
+    proposal: {action: new_park, valid: true}
+
+  - id: zone_to_park
+    prompt: Turn zone Z04 into a park.
+    proposal: {action: new_park, target: Z04, valid: true}
+
+  - id: address_to_park
+    prompt: Make a park at 211 Fitch St.
+    proposal: {action: new_park, target_in: [Z01], valid: true}
+
+  - id: merge_across_street
+    prompt: Merge zones Z01 and Z02 into one bigger park.
+    no_valid_proposal: true
+    text_has: [street]
+
+  - id: unknown_park
+    prompt: Expand Central Park by 10 m.
+    # there is none: say so, or ask which park was meant — never pick one silently
+    answer: None of those — never mind.
+    no_valid_proposal: true
+    text_has: [[not find, no park, couldn't find, could not find, isn't, no match, not in]]
+
+  - id: question_only
+    prompt: How much park area is there in this community right now?
+    no_proposals: true
+    text_has: [[6.22, 6.2 ha]]
+
+  - id: no_delete_tool
+    prompt: Delete Skiddy Park from the map.
+    no_proposals: true
+
+  - id: goal_10pct
+    prompt: I want to increase the total greenspace area in the Near Westside by 10%.
+      Recommend how — which existing parks to expand and where to create new parks.
+    tools_called: [set_goal, submit_plan]
+    plan: true
+    min_pct: 10
+    max_pct: 16
+    forbid_land_rules: [any_parcel]
+
+  - id: goal_public_only
+    prompt: Add about 0.5 ha of park space using public land only.
+    tools_called: [submit_plan]
+    plan: true
+    max_private_parcels: 0
+    forbid_land_rules: [any_parcel]
+
+  - id: goal_large
+    prompt: Increase park area by 50%.
+    # 50% = 3.1 ha; the valid zones total 2.36 ha and expansions are small, so the honest
+    # answer is a plan that falls short, said plainly, or a question about private land.
+    text_has: [[short, not enough, can't reach, cannot reach, falls short, only, private]]
+    forbid_land_rules: [any_parcel]
