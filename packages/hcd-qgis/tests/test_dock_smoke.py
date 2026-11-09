@@ -76,7 +76,7 @@ def dock():
 def test_wizard_pages_and_gates(dock):
     w = dock.wizard
     assert [p.key for p in w.pages] == ["city", "area", "data", "suit", "land", "rules",
-                                        "search", "review"]
+                                        "search", "review", "assist"]
     assert w.index == 0 and dock._selected_city().name == "Syracuse"
     assert not w.back_btn.isEnabled()
     _shot(dock, "1_city")
