@@ -1,27 +1,36 @@
-"""The Healthy Community Designer dock: study package → suitability → zoning & rules →
-target → run → review / edit / re-validate → export.
+"""The Healthy Community Designer dock — a step-by-step wizard (one page per step):
+
+  city → study area (whole city or a community, decision 0011) → data check →
+  suitability → eligible land → rules & target → search → results, edits & export.
+
+The page list is ``PAGES`` below; each page's widgets are built by its ``_page_*`` method
+and its Next button is gated by its ``_ready_*`` check, so steps can be reordered or
+regrouped without touching the logic.
 
 Qt5/Qt6 portable (decision 0006): qgis.PyQt imports only, fully scoped enums.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import traceback
 
 from hcd_core.models import cities
+from hcd_core.models.community import PRESETS, presets_for
 from qgis.core import (
     Qgis,
     QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
+    QgsMapLayerProxyModel,
     QgsMessageLog,
     QgsProject,
     QgsRasterLayer,
     QgsRectangle,
     QgsVectorLayer,
 )
-from qgis.gui import QgsCollapsibleGroupBox
+from qgis.gui import QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QPoint, QRect, Qt
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
@@ -40,7 +49,7 @@ from qgis.PyQt.QtWidgets import (
     QListWidgetItem,
     QProgressBar,
     QPushButton,
-    QScrollArea,
+    QRadioButton,
     QSlider,
     QTableWidget,
     QTableWidgetItem,
@@ -49,7 +58,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import styles
-from .popup import ZoneInspectTool, ZonePopup, zone_html
+from .popup import PickFeatureTool, ZoneInspectTool, ZonePopup, zone_html
 from .qgis_io import (
     layer_to_gdf,
     load_context,
@@ -60,11 +69,26 @@ from .qgis_io import (
     sibling_raster,
     sibling_zoning_codes,
 )
+from .settings import DEFAULTS, TARGET_MODES, DockSettings
 from .tasks import DelineateTask
+from .wizard import Wizard, WizardPage, section
 
 TAG = "HCD"
 GROUP = "Healthy Community Designer"
 RESIDENTIAL_MX = ("R", "MX")  # district-code prefixes for the "Res + MX" preset
+
+#: The wizard, in order: (key, title, page builder, Next gate, on Next, on enter).
+#: Reorder or regroup steps here; the methods named are on HcdDock.
+PAGES = (
+    ("city", "Choose a city", "_page_city", "_ready_city", "_load_if_needed", None),
+    ("area", "Study area", "_page_area", "_ready_area", "_apply_area", "_enter_area"),
+    ("data", "Data sources and accuracy", "_page_data", None, None, None),
+    ("suit", "Suitability", "_page_suit", "_ready_suit", None, None),
+    ("land", "Eligible land", "_page_land", "_ready_land", None, None),
+    ("rules", "Zone rules and target", "_page_rules", None, None, None),
+    ("search", "Search", "_page_search", "_ready_search", None, "_describe_settings"),
+    ("review", "Results, edits and export", "_page_review", None, None, None),
+)
 
 
 class NoWheelSpinBox(QDoubleSpinBox):
@@ -95,107 +119,235 @@ class HcdDock(QDockWidget):
         self.last_suitable = None
         self._task = None
         self._run_n = 0
+        self._results_area = None    # study-area key the shown results belong to
+        self._custom_area = None     # community from a boundary layer (decision 0011)
+        self._tracts_layer = None
+        self._community_layer = None
+        self._study_layer = None
         self._build_ui()
         QgsProject.instance().layersAdded.connect(self._refresh_suit_layers)
         QgsProject.instance().layersRemoved.connect(self._on_layers_removed)
 
     # ------------------------------------------------------------------- UI
     def _build_ui(self) -> None:
-        body = QWidget()
-        v = QVBoxLayout(body)
-        v.setContentsMargins(8, 8, 8, 8)
+        self.wizard = Wizard()
+        for key, title, build, ready, on_next, on_enter in PAGES:
+            widget = getattr(self, build)()
+            self.wizard.add_page(WizardPage(
+                key, title, widget,
+                ready=getattr(self, ready) if ready else None,
+                on_next=getattr(self, on_next) if on_next else None,
+                on_enter=getattr(self, on_enter) if on_enter else None))
+        self.wizard.finish()
+        self.wizard.pageChanged.connect(self._on_page_changed)
+        self.setWidget(self.wizard)
+        self.setMinimumWidth(360)
+        self._refresh_suit_layers()
+        self._refresh()
 
-        intro = QLabel("Parks and green spaces make neighbourhoods healthier; this tool finds "
-                       "land in a city where a new one would help most and could realistically "
-                       "be built.")
-        intro.setWordWrap(True)
-        intro.setStyleSheet("color:white")
-        v.addWidget(intro)
+    def _refresh(self, *_) -> None:
+        """Re-check whether Next is allowed (wired to every control that matters)."""
+        w = getattr(self, "wizard", None)
+        if w is not None and w.pages:
+            w.refresh()
 
-        # 1 study area — city picker (same pattern as RoundaboutDesigner)
-        g1 = QGroupBox("1 · Study area")
-        f1 = QVBoxLayout(g1)
+    @staticmethod
+    def _small(text: str = "", color: str = "#888") -> QLabel:
+        lbl = QLabel(text)
+        lbl.setWordWrap(True)
+        lbl.setTextFormat(Qt.TextFormat.RichText)
+        lbl.setStyleSheet(f"color:{color}; font-size:11px")
+        return lbl
+
+    # 1 · city ------------------------------------------------------------------------
+    def _page_city(self) -> QWidget:
+        w, v = section("Parks and green spaces make neighbourhoods healthier. This tool finds "
+                       "land where a new one would help most and could realistically be "
+                       "built. Start by choosing a city.")
         self.state_combo = QComboBox()
         self.state_combo.addItems(cities.states())
-        f1.addWidget(self.state_combo)
+        v.addWidget(self.state_combo)
         self.city_search = QLineEdit()
         self.city_search.setPlaceholderText("Search cities…")
         self.city_search.setClearButtonEnabled(True)
-        f1.addWidget(self.city_search)
+        v.addWidget(self.city_search)
         self.city_list = QListWidget()
-        self.city_list.setMaximumHeight(150)
+        self.city_list.setMinimumHeight(140)
         self.city_list.setToolTip("Every US city is listed; cities with a verified study "
                                   "package can be selected. More cities are coming.")
-        f1.addWidget(self.city_list)
+        v.addWidget(self.city_list, 1)
         self.city_card = QLabel()
         self.city_card.setWordWrap(True)
         self.city_card.setTextFormat(Qt.TextFormat.RichText)
-        self.city_card.setStyleSheet("background:#f4f4f4; border-radius:4px; padding:8px")
-        f1.addWidget(self.city_card)
-        row = QHBoxLayout()
-        self.basemap_chk = QCheckBox("OSM basemap")
+        self.city_card.setStyleSheet("background:#f4f4f4; color:#222; border-radius:4px; "
+                                     "padding:8px")
+        v.addWidget(self.city_card)
+        self.basemap_chk = QCheckBox("OpenStreetMap basemap")
         self.basemap_chk.setChecked(True)
-        self.load_btn = QPushButton("Load")
-        self.load_btn.clicked.connect(self.load_package)
-        row.addWidget(self.basemap_chk)
-        row.addStretch(1)
-        row.addWidget(self.load_btn)
-        f1.addLayout(row)
-        self.pkg_info = QLabel("")
-        self.pkg_info.setTextFormat(Qt.TextFormat.PlainText)
-        self.pkg_info.setWordWrap(True)
-        self.pkg_info.setStyleSheet("color:#555")
-        f1.addWidget(self.pkg_info)
-        v.addWidget(g1)
-
-        # data sources & accuracy (filled when a city loads)
-        self.quality_box = QgsCollapsibleGroupBox("Data sources && accuracy")
-        self.quality_box.setCollapsed(True)
-        fq = QVBoxLayout(self.quality_box)
-        self.quality_lbl = QLabel("Load a city to see where each layer comes from and how "
-                                  "accurate it is.")
-        self.quality_lbl.setWordWrap(True)
-        self.quality_lbl.setTextFormat(Qt.TextFormat.RichText)
-        fq.addWidget(self.quality_lbl)
-        v.addWidget(self.quality_box)
+        v.addWidget(self.basemap_chk)
+        self.pkg_info = self._small(color="#2e7d32")
+        v.addWidget(self.pkg_info)
         self.state_combo.currentTextChanged.connect(self._refresh_cities)
         self.city_search.textChanged.connect(self._refresh_cities)
         self.city_list.currentItemChanged.connect(self._on_city_changed)
         self.state_combo.setCurrentText("New York")
         self._refresh_cities()
+        return w
 
-        # 2 suitability
-        g2 = QGroupBox("2 · Suitability surface")
-        f2 = QFormLayout(g2)
+    def _ready_city(self):
+        c = self._selected_city()
+        if c is None or cities.support(c) is None:
+            return "Choose a city. Only Syracuse, NY is available in this version."
+        if not os.path.exists(self._package_path()):
+            return "This city's study package is missing (see the note above)."
+        return True
+
+    def _load_if_needed(self) -> bool:
+        """Next on the city page loads the city (once; going Back and Next again keeps
+        the loaded layers)."""
+        if self.ctx is None or self.package != self._package_path():
+            self.load_package()
+        return self.ctx is not None and self.package == self._package_path()
+
+    # 2 · study area ------------------------------------------------------------------
+    def _page_area(self) -> QWidget:
+        w, v = section("Search the whole city, or a community inside it. A community of a "
+                       "few census tracts is easier to study in detail, and searches take "
+                       "seconds instead of a minute.")
+        self.whole_rb = QRadioButton("Whole city")
+        self.comm_rb = QRadioButton("A community")
+        self.whole_rb.setChecked(True)
+        v.addWidget(self.whole_rb)
+        v.addWidget(self.comm_rb)
+
+        self.comm_box = QWidget()
+        c = QVBoxLayout(self.comm_box)
+        c.setContentsMargins(18, 0, 0, 0)
+        form = QFormLayout()
+        self.preset_combo = QComboBox()
+        self.preset_combo.setToolTip("A ready-made community, or your own set of tracts")
+        form.addRow("Start from", self.preset_combo)
+        self.comm_name = QLineEdit()
+        self.comm_name.setPlaceholderText("Name shown on results, e.g. Near Westside")
+        form.addRow("Name", self.comm_name)
+        c.addLayout(form)
+        self.preset_note = self._small()
+        c.addWidget(self.preset_note)
+
+        tl = QLabel("Census tracts — tick them here, or press Pick on map and click them")
+        tl.setWordWrap(True)
+        c.addWidget(tl)
+        self.tract_tbl = QTableWidget(0, 3)
+        self.tract_tbl.setHorizontalHeaderLabels(["Tract", "Residents", "km²"])
+        self.tract_tbl.verticalHeader().setVisible(False)
+        self.tract_tbl.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.tract_tbl.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        th = self.tract_tbl.horizontalHeader()
+        th.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        th.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        th.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.tract_tbl.setMinimumHeight(160)
+        self.tract_tbl.itemChanged.connect(self._on_tract_changed)
+        self.tract_tbl.itemClicked.connect(self._toggle_tract_row)
+        c.addWidget(self.tract_tbl, 1)
+        row = QHBoxLayout()
+        self.pick_btn = QPushButton("Pick on map")
+        self.pick_btn.setCheckable(True)
+        self.pick_btn.setToolTip("Click tracts on the map to add or remove them")
+        self.pick_btn.toggled.connect(self._toggle_pick)
+        clear = QPushButton("Clear")
+        clear.clicked.connect(lambda: self._set_tracts(()))
+        row.addWidget(self.pick_btn)
+        row.addWidget(clear)
+        row.addStretch(1)
+        c.addLayout(row)
+
+        c.addWidget(self._small("Or use your own boundary — the selected features of a "
+                                "polygon layer, e.g. a neighbourhood outline:"))
+        row = QHBoxLayout()
+        self.bound_combo = QgsMapLayerComboBox()
+        lf = getattr(Qgis, "LayerFilter", None)
+        self.bound_combo.setFilters(lf.PolygonLayer if lf is not None
+                                    else QgsMapLayerProxyModel.Filter.PolygonLayer)
+        self.bound_combo.setAllowEmptyLayer(True)
+        self.bound_combo.setLayer(None)
+        self.bound_btn = QPushButton("Use boundary")
+        self.bound_btn.clicked.connect(self._use_boundary_layer)
+        row.addWidget(self.bound_combo, 1)
+        row.addWidget(self.bound_btn)
+        c.addLayout(row)
+        self.bound_lbl = self._small(color="#185fa5")
+        c.addWidget(self.bound_lbl)
+        v.addWidget(self.comm_box, 1)
+
+        self.area_info = QLabel()
+        self.area_info.setWordWrap(True)
+        self.area_info.setTextFormat(Qt.TextFormat.RichText)
+        self.area_info.setStyleSheet("background:#f4f4f4; color:#222; border-radius:4px; "
+                                     "padding:8px")
+        v.addWidget(self.area_info)
+        self.comm_rb.toggled.connect(self._on_scope_changed)
+        self.preset_combo.activated.connect(self._on_preset_chosen)
+        self._on_scope_changed()
+        return w
+
+    def _ready_area(self):
+        if not self.comm_rb.isChecked():
+            return True
+        if self._custom_area is not None or self._checked_tracts():
+            return True
+        return ("Tick at least one census tract (in the list or on the map), or use a "
+                "boundary layer.")
+
+    # 3 · data check ------------------------------------------------------------------
+    def _page_data(self) -> QWidget:
+        w, v = section("Where each layer comes from and how accurate it is. Results are "
+                       "only as good as these inputs.")
+        self.quality_lbl = QLabel("Load a city to see its data sources.")
+        self.quality_lbl.setWordWrap(True)
+        self.quality_lbl.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(self.quality_lbl)
+        v.addStretch(1)
+        return w
+
+    # 4 · suitability -----------------------------------------------------------------
+    def _page_suit(self) -> QWidget:
+        w, v = section("Which land is suitable for a park, from 0 (not at all) to 1 (very). "
+                       "Only cells at or above the threshold can become part of a zone.")
+        f = QFormLayout()
         self.suit_combo = QComboBox()
         self.suit_combo.currentIndexChanged.connect(self._on_suit_changed)
-        f2.addRow("Layer", self.suit_combo)
+        f.addRow("Layer", self.suit_combo)
         self.field_combo = QComboBox()
-        f2.addRow("Score field", self.field_combo)
+        f.addRow("Score field", self.field_combo)
         row = QHBoxLayout()
         self.thr_slider = QSlider(Qt.Orientation.Horizontal)
         self.thr_slider.setRange(0, 100)
-        self.thr_slider.setValue(30)
-        self.thr_label = QLabel("0.30")
+        self.thr_slider.setValue(round(DEFAULTS.threshold * 100))
+        self.thr_label = QLabel(f"{DEFAULTS.threshold:.2f}")
         self.thr_label.setFixedWidth(34)
         self.thr_slider.valueChanged.connect(
             lambda x: self.thr_label.setText(f"{x / 100:.2f}"))
         self.thr_slider.sliderReleased.connect(self._preview_threshold)
         row.addWidget(self.thr_slider)
         row.addWidget(self.thr_label)
-        f2.addRow("Threshold", row)
-        note = QLabel("Cells below the threshold are shown dark purple. "
-                      "Sample surface is a PLACEHOLDER until the scoring project delivers.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#8a6d00; font-size:11px")
-        f2.addRow(note)
-        v.addWidget(g2)
+        f.addRow("Threshold", row)
+        v.addLayout(f)
+        v.addWidget(self._small("Cells below the threshold are shown dark purple on the map. "
+                                "The sample surface is a PLACEHOLDER until the scoring "
+                                "project delivers. In a community, scores keep their "
+                                "whole-city meaning.", "#a86d00"))
+        v.addStretch(1)
+        return w
 
-        # 3 eligible land
-        g3 = QGroupBox("3 · Eligible land")
-        f3 = QVBoxLayout(g3)
-        f3.addWidget(QLabel("Zoning districts"))
-        # one table = the checklist and what each code means
+    def _ready_suit(self):
+        return True if self._suit_layer() is not None else \
+            "Choose a suitability layer (add a raster or a polygon layer with a score)."
+
+    # 5 · eligible land ---------------------------------------------------------------
+    def _page_land(self) -> QWidget:
+        w, v = section("Which land may become a park. Untick zoning districts to leave "
+                       "them out.")
         self.district_list = QTableWidget(0, 3)
         self.district_list.setHorizontalHeaderLabels(["Code", "What it means", "Parcels"])
         self.district_list.verticalHeader().setVisible(False)
@@ -207,15 +359,12 @@ class HcdDock(QDockWidget):
         dh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         dh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.district_list.setMinimumHeight(200)
-        self.district_list.setMaximumHeight(260)
         self.district_list.itemClicked.connect(self._toggle_district_row)
-        f3.addWidget(self.district_list)
-        self.zoning_src = QLabel("")
-        self.zoning_src.setWordWrap(True)
+        self.district_list.itemChanged.connect(self._refresh)
+        v.addWidget(self.district_list, 1)
+        self.zoning_src = self._small()
         self.zoning_src.setOpenExternalLinks(True)
-        self.zoning_src.setTextFormat(Qt.TextFormat.RichText)
-        self.zoning_src.setStyleSheet("color:#888; font-size:11px")
-        f3.addWidget(self.zoning_src)
+        v.addWidget(self.zoning_src)
         row = QHBoxLayout()
         for label, fn in (("All", lambda: self._check_districts(None)),
                           ("None", lambda: self._check_districts(())),
@@ -223,78 +372,127 @@ class HcdDock(QDockWidget):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row.addWidget(b)
-        f3.addLayout(row)
-        self.acq_chk = QCheckBox("Acquirable parcels only (vacant / not built / not park)")
-        self.acq_chk.setChecked(True)
-        f3.addWidget(self.acq_chk)
-        self.public_chk = QCheckBox("Publicly owned land only (city, county, state, land bank)")
-        self.public_chk.setToolTip("Only parcels owned by a public body — the easiest land to "
+        v.addLayout(row)
+        self.acq_chk = QCheckBox("Acquirable parcels only")
+        self.acq_chk.setChecked(DEFAULTS.acquirable_only)
+        self.acq_chk.setToolTip("Vacant, not built on, not housing and not already a park "
+                                "(criterion 4).")
+        v.addWidget(self.acq_chk)
+        self.public_chk = QCheckBox("Publicly owned land only")
+        self.public_chk.setToolTip("Only parcels owned by a public body (city, county, state, "
+                                   "land bank) — the easiest land to "
                                    "turn into a park, because no purchase from a private owner "
                                    "is needed.")
-        f3.addWidget(self.public_chk)
+        self.public_chk.setChecked(DEFAULTS.public_only)
+        v.addWidget(self.public_chk)
         self.parks_chk = QCheckBox("Exclude existing parks")
-        self.parks_chk.setChecked(True)
-        f3.addWidget(self.parks_chk)
-        v.addWidget(g3)
+        self.parks_chk.setChecked(DEFAULTS.exclude_existing_parks)
+        v.addWidget(self.parks_chk)
+        return w
 
-        # 4 rules
-        g4 = QGroupBox("4 · Zone rules (validation gate)")
+    def _ready_land(self):
+        items = self._district_items()
+        if items and not any(it.checkState() == Qt.CheckState.Checked for it in items):
+            return "Tick at least one zoning district."
+        return True
+
+    # 6 · rules & target --------------------------------------------------------------
+    def _page_rules(self) -> QWidget:
+        w, v = section("Every zone must pass these rules (the validation gate), and the "
+                       "search stops once the target is reached.")
+        g4 = QGroupBox("Zone rules")
         f4 = QFormLayout(g4)
-        self.min_ha = self._dspin(0.05, 20, 0.2, 0.05, " ha")
-        self.min_w = self._dspin(0, 200, 15, 1, " m")
-        self.setback = self._dspin(0, 50, 3, 0.5, " m")
-        self.smooth = self._dspin(0, 30, 4, 0.5, " m")
-        self.compact = self._dspin(0, 1, 0.15, 0.05, "")
+        f4.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        d = DEFAULTS
+        self.min_ha = self._dspin(0.05, 20, d.min_zone_ha, 0.05, " ha")
+        self.min_w = self._dspin(0, 200, d.min_width_m, 1, " m")
+        self.setback = self._dspin(0, 50, d.building_setback_m, 0.5, " m")
+        self.road_setback = self._dspin(0, 50, d.road_setback_m, 0.5, " m")
+        self.road_setback.setToolTip("Distance kept from the street: measured from the "
+                                     "parcel edges that face a street (the right-of-way "
+                                     "line), not from the road centreline.")
+        self.absorb_gap = self._dspin(0, 100, d.absorb_gap_m, 1, " m")
+        self.absorb_gap.setToolTip("A zone below the minimum size is merged into a larger "
+                                   "zone up to this far away, across eligible land only — "
+                                   "never across a street or through a building. 0 = off.")
+        self.smooth = self._dspin(0, 30, d.smooth_m, 0.5, " m")
+        self.compact = self._dspin(0, 1, d.min_compactness, 0.05, "")
         f4.addRow("Minimum zone size", self.min_ha)
         f4.addRow("Minimum width", self.min_w)
         f4.addRow("Building setback", self.setback)
+        f4.addRow("Road setback", self.road_setback)
+        f4.addRow("Merge small zones within", self.absorb_gap)
         f4.addRow("Edge smoothing", self.smooth)
         f4.addRow("Minimum compactness", self.compact)
         v.addWidget(g4)
-
-        # 5 target
-        g5 = QGroupBox("5 · Target")
+        g5 = QGroupBox("Target")
         f5 = QHBoxLayout(g5)
         self.target_mode = QComboBox()
+        self.target_mode.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.target_mode.setMinimumContentsLength(12)
         self.target_mode.addItems(["Every valid zone", "Add area (ha)",
                                    "Increase park area by (%)"])
-        self.target_val = self._dspin(0, 1000, 3, 0.5, "")
-        self.target_val.setEnabled(False)
+        self.target_val = self._dspin(0, 1000, DEFAULTS.target_value, 0.5, "")
+        self.target_mode.setCurrentIndex(TARGET_MODES.index(DEFAULTS.target_mode))
+        self.target_val.setEnabled(self.target_mode.currentIndex() > 0)
         self.target_mode.currentIndexChanged.connect(
             lambda i: self.target_val.setEnabled(i > 0))
         f5.addWidget(self.target_mode, 2)
         f5.addWidget(self.target_val, 1)
         v.addWidget(g5)
+        v.addStretch(1)
+        return w
 
-        # run
-        row = QHBoxLayout()
+    # 7 · search ----------------------------------------------------------------------
+    def _page_search(self) -> QWidget:
+        w, v = section("Check the settings, then search. You can go Back to change any of "
+                       "them.")
+        self.settings_lbl = QLabel()
+        self.settings_lbl.setWordWrap(True)
+        self.settings_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.settings_lbl.setStyleSheet("background:#f4f4f4; color:#222; border-radius:4px; "
+                                        "padding:8px")
+        v.addWidget(self.settings_lbl)
         self.run_btn = QPushButton("Search")
-        self.run_btn.setToolTip("Search the city for greenspace zones that pass every rule")
+        self.run_btn.setToolTip("Search the study area for greenspace zones that pass every "
+                                "rule")
         self.run_btn.setStyleSheet("QPushButton{background:#2e7d32;color:white;"
-                                   "font-weight:bold;padding:6px}"
+                                   "font-weight:bold;padding:8px}"
                                    "QPushButton:disabled{background:#9e9e9e}")
         self.run_btn.clicked.connect(self.run)
-        row.addWidget(self.run_btn)
-        v.addLayout(row)
+        v.addWidget(self.run_btn)
+        reuse = QPushButton("Reuse settings from an export…")
+        reuse.setFlat(True)
+        reuse.setStyleSheet("color:#185fa5; text-align:left")
+        reuse.setToolTip("Load the settings saved next to an exported proposal (.json)")
+        reuse.clicked.connect(self._load_settings_file)
+        v.addWidget(reuse)
         self.progress = QProgressBar()
         self.progress.setVisible(False)
         v.addWidget(self.progress)
+        v.addStretch(1)
+        return w
 
-        # results
-        g6 = QGroupBox("Results")
-        f6 = QVBoxLayout(g6)
+    def _ready_search(self):
+        if self._task is not None:
+            return "Searching…"
+        if self.last_task is None or self._results_area != self._area_key():
+            return "Press Search. The results open when it finishes."
+        return True
+
+    # 8 · review & export -------------------------------------------------------------
+    def _page_review(self) -> QWidget:
+        w, v = section(None)
         self.summary = QLabel("Press Search to find candidate greenspace zones.")
         self.summary.setWordWrap(True)
         self.summary.setTextFormat(Qt.TextFormat.RichText)
-        f6.addWidget(self.summary)
+        v.addWidget(self.summary)
         self.show_rej = QCheckBox("Show rejected zones")
         self.show_rej.toggled.connect(self._apply_filter)
-        f6.addWidget(self.show_rej)
-        hint = QLabel("Click a zone on the map, or a row below, to see its details and "
-                      "parcels.")
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color:#185fa5")
-        f6.addWidget(hint)
+        v.addWidget(self.show_rej)
+        v.addWidget(self._small("Click a zone on the map, or a row below, to see its details "
+                                "and parcels.", "#185fa5"))
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(["Zone", "Status", "ha", "Score", "Zoning",
                                               "Why rejected"])
@@ -308,8 +506,17 @@ class HcdDock(QDockWidget):
         hh.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         self.table.setMinimumHeight(180)
         self.table.itemSelectionChanged.connect(self._zoom_to_selected)
-        f6.addWidget(self.table)
+        v.addWidget(self.table, 1)
+
+        g = QGroupBox("Edit and check")
+        e = QVBoxLayout(g)
+        e.addWidget(self._small("Reshape zones or draw new ones with QGIS's editing tools, "
+                                "then re-validate: every zone is re-checked against the same "
+                                "rules."))
         row = QHBoxLayout()
+        self.edit_btn = QPushButton("Edit zones")
+        self.edit_btn.setToolTip("Turn on editing for the zones layer")
+        self.edit_btn.clicked.connect(self._start_editing)
         self.reval_btn = QPushButton("Re-validate edits")
         self.reval_btn.setToolTip("Commit edits to the zones layer, recompute attributes "
                                   "and re-run the validation gate. New polygons you draw "
@@ -319,21 +526,20 @@ class HcdDock(QDockWidget):
         self.ba_btn.setCheckable(True)
         self.ba_btn.setChecked(True)
         self.ba_btn.toggled.connect(self._toggle_after)
+        for b in (self.edit_btn, self.reval_btn):
+            row.addWidget(b)
+        e.addLayout(row)
+        v.addWidget(g)
+        row = QHBoxLayout()
+        row.addWidget(self.ba_btn)
+        row.addStretch(1)
         self.export_btn = QPushButton("Export…")
         self.export_btn.clicked.connect(self.export)
-        for b in (self.reval_btn, self.ba_btn, self.export_btn):
+        row.addWidget(self.export_btn)
+        v.addLayout(row)
+        for b in (self.edit_btn, self.reval_btn, self.ba_btn, self.export_btn):
             b.setEnabled(False)
-            row.addWidget(b)
-        f6.addLayout(row)
-        v.addWidget(g6)
-        v.addStretch(1)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
-        self.setWidget(scroll)
-        self.setMinimumWidth(360)
-        self._refresh_suit_layers()
+        return w
 
     @staticmethod
     def _dspin(lo, hi, val, step, suffix) -> QDoubleSpinBox:
@@ -344,6 +550,10 @@ class HcdDock(QDockWidget):
         s.setValue(val)
         s.setSuffix(suffix)
         return s
+
+    def _on_page_changed(self, i: int) -> None:
+        if self.wizard.pages[i].key != "area" and getattr(self, "pick_btn", None) is not None:
+            self.pick_btn.setChecked(False)  # hand the map back to the user
 
     # ------------------------------------------------------------- study package
     def _refresh_cities(self, *_) -> None:
@@ -383,17 +593,19 @@ class HcdDock(QDockWidget):
         if c is None or sup is None:
             self.city_card.setText("<b>No city selected</b><br><span style='color:#666'>"
                                    "Only Syracuse, NY is available in this version.</span>")
-            self.load_btn.setEnabled(False)
+            self._refresh()
             return
         path = self._package_path()
         have = os.path.exists(path)
         warn = ("" if have else "<br><span style='color:#a85c00'>Study package missing — run "
                 "scripts/fetch_city_sample.py and scripts/make_sample_data.py</span>")
+        loaded = self.ctx is not None and self.package == path
+        nxt = ("<br><span style='color:#2e7d32'>Loaded.</span>" if loaded else
+               "<br><span style='color:#666'>Press Next to load it.</span>" if have else "")
         self.city_card.setText(
             f"<b>{c.name}, {c.state}</b><br><span style='color:#666'>Population "
-            f"{c.population:,} · official city limits</span>{warn}")
-        self.load_btn.setEnabled(have)
-        self.load_btn.setText("Load")
+            f"{c.population:,} · official city limits</span>{warn}{nxt}")
+        self._refresh()
 
     def _package_path(self) -> str:
         c = self._selected_city()
@@ -418,16 +630,25 @@ class HcdDock(QDockWidget):
         finally:
             QgsApplication.restoreOverrideCursor()
         self.package = path
+        self._custom_area = None
+        self._tracts_layer = self._community_layer = None
         self._show_quality(sibling_quality(path))
         self._parcel_info = self._build_parcel_info()
         self._add_package_layers(path)
         self._fill_districts()
+        self._clear_results("Press Search to find candidate greenspace zones.")
+        self.bound_lbl.setText("")
+        self.whole_rb.setChecked(True)
+        self._fill_tracts()
         p = self.ctx.layers["parcels"]
         acq = int(p["is_acquirable"].fillna(False).astype(bool).sum()) \
             if "is_acquirable" in p else 0
         name = self._selected_city().name if self._selected_city() else "City"
         self.pkg_info.setText(f"✓ {name} loaded · {len(p):,} parcels, {acq:,} could become "
                               "parks")
+        self._on_city_changed()
+        if getattr(self, "wizard", None) is not None:
+            self.wizard.reset_progress(0)
 
     def _group(self, name: str, parent=None):
         root = parent or QgsProject.instance().layerTreeRoot()
@@ -458,6 +679,7 @@ class HcdDock(QDockWidget):
         inputs = top.addGroup("Suitability")
         context = top.addGroup("Context")
         self._results_group = results
+        self._context_group = context
         crs = QgsCoordinateReferenceSystem(self.ctx.crs)
         self._pin_transforms(crs)
         # analysis runs in the city's metre CRS; the map is shown in Web Mercator when the
@@ -471,10 +693,11 @@ class HcdDock(QDockWidget):
 
         names = set(self.ctx.layers)
         if "study_area" in names:
-            lyr = self._add(vec("study_area", "Study area"), context)
+            lyr = self._add(vec("study_area", "City limits"), context)
             if lyr:
                 styles.style_study_area(lyr)
                 self._study_layer = lyr
+        self._add_tracts_layer(context)
         lyr = self._add(vec("parks", "Existing parks"), context)
         if lyr:
             lyr.setSubsetString('"is_baseline" = 1')
@@ -516,7 +739,12 @@ class HcdDock(QDockWidget):
             self._zoom_to_layer(self._study_layer)
 
     def _fill_districts(self) -> None:
+        """One row per zoning district, with its parcel count in the current study area.
+        Ticks survive a refill (e.g. after switching to a community)."""
         tbl = self.district_list
+        before = {it.data(Qt.ItemDataRole.UserRole): it.checkState()
+                  for it in self._district_items()}
+        tbl.blockSignals(True)
         tbl.setRowCount(0)
         p = self.ctx.layers["parcels"]
         counts = p["zoning"].value_counts() if "zoning" in p else {}
@@ -529,7 +757,7 @@ class HcdDock(QDockWidget):
             it = QTableWidgetItem(d)
             it.setData(Qt.ItemDataRole.UserRole, d)
             it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
-            it.setCheckState(Qt.CheckState.Checked)
+            it.setCheckState(before.get(d, Qt.CheckState.Checked))
             meaning = c.get("name", "—")
             tip = f"{meaning} ({c['class']}): {c['summary']}" if c else "No description."
             m = QTableWidgetItem(meaning)
@@ -543,6 +771,7 @@ class HcdDock(QDockWidget):
             tbl.setItem(r, 1, m)
             tbl.setItem(r, 2, n)
         tbl.resizeRowsToContents()
+        tbl.blockSignals(False)
         if info.get("source"):
             url = info.get("source_url")
             link = f" <a href='{url}'>Ordinance</a>" if url else ""
@@ -575,6 +804,390 @@ class HcdDock(QDockWidget):
             return None  # all districts — also keeps parcels with no zoning
         return tuple(out)
 
+    # ------------------------------------------------------------- study area (0011)
+    def _area_key(self):
+        return self.ctx.study_area_key if self.ctx is not None else None
+
+    def _city_area(self):
+        return self.ctx.whole_city.area if self.ctx is not None else None
+
+    def _fill_tracts(self) -> None:
+        tbl = self.tract_tbl
+        tbl.blockSignals(True)
+        tbl.setRowCount(0)
+        t = self.ctx.tracts() if self.ctx is not None else None
+        if t is not None:
+            for _, r in t.iterrows():
+                i = tbl.rowCount()
+                tbl.insertRow(i)
+                tip = (f"{r['name']}: {int(r['n_block_groups'])} block groups, "
+                       f"{100 * r['share_in_city']:.0f}% inside the city limits")
+                it = QTableWidgetItem(r["name"])
+                it.setData(Qt.ItemDataRole.UserRole, r["tract"])
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(Qt.CheckState.Unchecked)
+                pop = QTableWidgetItem(f"{int(r['population']):,}")
+                km2 = QTableWidgetItem(f"{r['area_km2']:.2f}")
+                for x in (pop, km2):
+                    x.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    x.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                for x in (it, pop, km2):
+                    x.setToolTip(tip)
+                tbl.setItem(i, 0, it)
+                tbl.setItem(i, 1, pop)
+                tbl.setItem(i, 2, km2)
+        tbl.blockSignals(False)
+        self.preset_combo.clear()
+        city = self._city_area()
+        for p in presets_for(city.key if city else None):
+            self.preset_combo.addItem(p.label, p.key)
+        self.preset_combo.addItem("Custom selection", None)
+        ok = t is not None and len(t) > 0 and city is not None
+        self.comm_rb.setEnabled(ok)
+        self.comm_rb.setToolTip("" if ok else "This study package has no census tracts.")
+        self.preset_combo.setCurrentIndex(0)
+        self._on_preset_chosen()
+
+    def _tract_items(self):
+        return [self.tract_tbl.item(r, 0) for r in range(self.tract_tbl.rowCount())]
+
+    def _checked_tracts(self) -> list[str]:
+        return [it.data(Qt.ItemDataRole.UserRole) for it in self._tract_items()
+                if it.checkState() == Qt.CheckState.Checked]
+
+    def _set_tracts(self, codes) -> None:
+        codes = set(codes)
+        self.tract_tbl.blockSignals(True)
+        for it in self._tract_items():
+            on = it.data(Qt.ItemDataRole.UserRole) in codes
+            it.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self.tract_tbl.blockSignals(False)
+        self._on_tracts_updated()
+
+    def _on_preset_chosen(self, *_) -> None:
+        key = self.preset_combo.currentData()
+        if key:
+            pre = PRESETS[key]
+            self._custom_area = None
+            self.bound_lbl.setText("")
+            self._set_tracts(pre.tracts)
+            self.comm_name.setText(pre.label)
+            self.preset_note.setText(pre.source)
+        else:
+            self.preset_note.setText("Tick the tracts you want, or use a boundary layer.")
+            self._on_tracts_updated()
+
+    def _on_tract_changed(self, item) -> None:
+        if item.column() != 0:
+            return
+        if self._custom_area is not None:  # ticking a tract switches back to tracts
+            self._custom_area = None
+            self.bound_lbl.setText("")
+        key = self.preset_combo.currentData()
+        if key and set(self._checked_tracts()) != set(PRESETS[key].tracts):
+            self.preset_combo.setCurrentIndex(self.preset_combo.count() - 1)  # custom
+            self.preset_note.setText("Tick the tracts you want, or use a boundary layer.")
+        self._on_tracts_updated()
+
+    def _toggle_tract_row(self, item) -> None:
+        if item.column() == 0:
+            return  # the checkbox handles itself
+        box = self.tract_tbl.item(item.row(), 0)
+        box.setCheckState(Qt.CheckState.Unchecked if box.checkState() == Qt.CheckState.Checked
+                          else Qt.CheckState.Checked)
+
+    def _on_tract_picked(self, f) -> None:
+        if f is None:
+            return
+        code = py(f["tract"])
+        for it in self._tract_items():
+            if it.data(Qt.ItemDataRole.UserRole) == code:
+                self._toggle_tract_row(self.tract_tbl.item(it.row(), 1))
+                self.tract_tbl.scrollToItem(it)
+                return
+
+    def _on_tracts_updated(self) -> None:
+        lyr = self._live(self._tracts_layer)
+        if lyr is not None:
+            codes = self._checked_tracts()
+            if codes and self._custom_area is None:
+                lyr.selectByExpression('"tract" IN (' + ",".join(f"'{c}'" for c in codes) + ")")
+            else:
+                lyr.removeSelection()
+        self._show_area_summary()
+        self._refresh()
+
+    def _on_scope_changed(self, *_) -> None:
+        comm = self.comm_rb.isChecked()
+        self.comm_box.setEnabled(comm)
+        if not comm:
+            self.pick_btn.setChecked(False)
+        self._set_visible(self._tracts_layer, comm)
+        self._show_area_summary()
+        self._refresh()
+
+    def _enter_area(self) -> None:
+        self._set_visible(self._tracts_layer, self.comm_rb.isChecked())
+        self._show_area_summary()
+
+    def _toggle_pick(self, on: bool) -> None:
+        canvas = self.iface.mapCanvas()
+        if on:
+            if self._live(self._tracts_layer) is None:
+                self.pick_btn.setChecked(False)
+                return
+            self._set_visible(self._tracts_layer, True)
+            if getattr(self, "_pick_tool", None) is None:
+                self._pick_tool = PickFeatureTool(canvas, lambda: self._live(self._tracts_layer),
+                                                  self._on_tract_picked)
+            canvas.setMapTool(self._pick_tool)
+        elif getattr(self, "_pick_tool", None) is not None and canvas.mapTool() is self._pick_tool:
+            canvas.unsetMapTool(self._pick_tool)
+
+    def _use_boundary_layer(self) -> None:
+        import shapely
+
+        lyr = self.bound_combo.currentLayer()
+        city = self._city_area()
+        if lyr is None or city is None:
+            self._error("Choose a polygon layer for the boundary first.")
+            return
+        feats = lyr.selectedFeatures() if lyr.selectedFeatureCount() else list(lyr.getFeatures())
+        geoms = [shapely.from_wkb(bytes(f.geometry().asWkb())) for f in feats
+                 if f.geometry() and not f.geometry().isNull()]
+        if not geoms:
+            self._error(f"“{lyr.name()}” has no polygons to use.")
+            return
+        from hcd_core.models.community import community_area
+
+        try:
+            area = community_area(city, shapely.union_all(geoms),
+                                  lyr.crs().authid() or lyr.crs().toWkt(),
+                                  key=f"{city.key}__boundary", label=lyr.name())
+        except ValueError as e:
+            self._error(str(e))
+            return
+        self._custom_area = area
+        self._set_tracts(())  # the boundary replaces any ticked tracts
+        self._custom_area = area  # (_set_tracts → _on_tracts_updated keeps it)
+        self.preset_combo.setCurrentIndex(self.preset_combo.count() - 1)
+        self.preset_note.setText("")
+        which = "selected" if lyr.selectedFeatureCount() else "all"
+        self.bound_lbl.setText(f"Using {which} {len(geoms)} feature(s) of “{lyr.name()}” · "
+                               f"{area.area_km2:.2f} km² inside the city")
+        if not self.comm_name.text().strip():
+            self.comm_name.setText(lyr.name())
+        self._on_tracts_updated()
+
+    def _build_area(self):
+        """The StudyArea the next search will use (None = whole city)."""
+        if not self.comm_rb.isChecked():
+            return None
+        import dataclasses
+
+        city = self._city_area()
+        name = self.comm_name.text().strip()
+        city_name = city.label.split(" — ")[0]
+        if self._custom_area is not None:
+            label = f"{city_name} — {name or self._custom_area.label}"
+            h = self._custom_area.fingerprint
+            return dataclasses.replace(self._custom_area, label=label,
+                                       key=f"{city.key}__boundary_{h}")
+        from hcd_core.models.community import community_from_tracts
+
+        return community_from_tracts(city, self.ctx.tracts(), self._checked_tracts(),
+                                     label=f"{city_name} — {name}" if name else None)
+
+    def _show_area_summary(self) -> None:
+        if self.ctx is None:
+            self.area_info.setText("Load a city first.")
+            return
+        city = self.ctx.whole_city
+        t = city.tracts()
+        if not self.comm_rb.isChecked():
+            pop = int(t["population"].sum()) if t is not None else 0
+            km2 = city.area.area_km2 if city.area else 0
+            self.area_info.setText(f"<b>Whole city</b> · {km2:.1f} km² · {pop:,} residents · "
+                                   f"{len(city.layers['parcels']):,} parcels")
+            return
+        if self._custom_area is not None:
+            self.area_info.setText(f"<b>{html.escape(self.comm_name.text() or 'Community')}</b>"
+                                   f" · {self._custom_area.area_km2:.2f} km² from a boundary "
+                                   "layer")
+            return
+        codes = self._checked_tracts()
+        if not codes or t is None:
+            self.area_info.setText("<b>No tracts ticked yet.</b>")
+            return
+        sel = t[t["tract"].isin(codes)]
+        self.area_info.setText(
+            f"<b>{html.escape(self.comm_name.text() or 'Community')}</b> · {len(sel)} tract"
+            f"{'s' if len(sel) != 1 else ''} · {sel['area_km2'].sum():.2f} km² · "
+            f"{int(sel['population'].sum()):,} residents")
+
+    def _apply_area(self) -> bool:
+        """Next on the study-area page: cut the city's layers down to the community."""
+        try:
+            area = self._build_area()
+        except ValueError as e:
+            self._error(str(e))
+            return False
+        city = self.ctx.whole_city
+        cur = self.ctx.known_study_area
+        same = (area is None and not self.ctx.is_community) or (
+            area is not None and cur is not None and area.key == cur.key
+            and area.label == cur.label)
+        if same:
+            return True
+        try:
+            QgsApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            self.ctx = city.subset(area)
+        except Exception as e:  # noqa: BLE001
+            log(traceback.format_exc(), Qgis.MessageLevel.Critical)
+            self._error(f"Could not cut the city to this community: {e}")
+            return False
+        finally:
+            QgsApplication.restoreOverrideCursor()
+        self._show_community_layer(area)
+        self._fill_districts()
+        self._clear_results("The study area changed — press Search again.")
+        p = self.ctx.layers["parcels"]
+        acq = int(p["is_acquirable"].fillna(False).astype(bool).sum()) \
+            if "is_acquirable" in p else 0
+        where = area.label.split(" — ")[-1] if area is not None else "Whole city"
+        self.pkg_info.setText(f"✓ {where} · {len(p):,} parcels, {acq:,} could become parks")
+        return True
+
+    def _show_community_layer(self, area) -> None:
+        old = self._live(self._community_layer)
+        if old is not None:
+            QgsProject.instance().removeMapLayer(old.id())
+        self._community_layer = None
+        self._set_visible(self._tracts_layer, False)
+        self.pick_btn.setChecked(False)
+        if area is None:
+            if getattr(self, "_study_layer", None) is not None:
+                self._zoom_to_layer(self._study_layer)
+            return
+        import time
+
+        import geopandas as gpd
+
+        path = os.path.join(runs_dir(), f"community_{time.strftime('%Y%m%d_%H%M%S')}.gpkg")
+        gpd.GeoDataFrame({"label": [area.label]}, geometry=[area.polygon],
+                         crs="EPSG:4326").to_crs(self.ctx.crs).to_file(path, layer="community")
+        lyr = QgsVectorLayer(f"{path}|layername=community",
+                             f"Community: {area.label.split(' — ')[-1]}", "ogr")
+        grp = self._live_group(getattr(self, "_context_group", None))
+        if grp is not None and lyr.isValid():
+            QgsProject.instance().addMapLayer(lyr, False)
+            grp.insertLayer(0, lyr)
+            styles.style_community(lyr)
+            self._community_layer = lyr
+            self._zoom_to_layer(lyr)
+
+    def _add_tracts_layer(self, group) -> None:
+        self._tracts_layer = None
+        t = self.ctx.tracts() if self.ctx is not None else None
+        if t is None or not len(t):
+            return
+        import time
+
+        from hcd_core.models.community import tract_label
+
+        t = t.copy()
+        t["label"] = t["tract"].map(tract_label)
+        path = os.path.join(runs_dir(), f"tracts_{time.strftime('%Y%m%d_%H%M%S')}.gpkg")
+        t.to_file(path, layer="tracts")
+        lyr = self._add(QgsVectorLayer(f"{path}|layername=tracts", "Census tracts", "ogr"),
+                        group, visible=False)
+        if lyr is not None:
+            styles.style_tracts(lyr)
+            self._tracts_layer = lyr
+
+    def _clear_results(self, msg: str) -> None:
+        self.last_task = None
+        self._results_area = None
+        self.zones_layer = None
+        self.table.setRowCount(0)
+        self.summary.setText(msg)
+        for b in (self.edit_btn, self.reval_btn, self.ba_btn, self.export_btn):
+            b.setEnabled(False)
+        if getattr(self, "_popup", None) is not None:
+            self._popup.hide()
+
+    @staticmethod
+    def _live(layer):
+        """``layer`` if its C++ object still exists (the user may have removed it)."""
+        if layer is None:
+            return None
+        try:
+            layer.id()
+        except RuntimeError:
+            return None
+        return layer if QgsProject.instance().mapLayer(layer.id()) is not None else None
+
+    @staticmethod
+    def _live_group(group):
+        if group is None:
+            return None
+        try:
+            group.name()
+        except RuntimeError:
+            return None
+        return group
+
+    def _set_visible(self, layer, on: bool) -> None:
+        lyr = self._live(layer)
+        if lyr is None:
+            return
+        node = QgsProject.instance().layerTreeRoot().findLayer(lyr.id())
+        if node is not None:
+            node.setItemVisibilityChecked(on)
+
+    def _describe_settings(self) -> None:
+        """Search page: one card with every choice made on the earlier pages."""
+        if self.ctx is None:
+            self.settings_lbl.setText("Load a city first.")
+            return
+        sa = self.ctx.known_study_area
+        where = html.escape(sa.label if sa else "study package")
+        st = self.settings()
+        n_d = len(self._district_items()) if st.districts is None else len(st.districts)
+        land = ["acquirable only" if st.acquirable_only else "any parcel"]
+        if st.public_only:
+            land.append("publicly owned")
+        if st.exclude_existing_parks:
+            land.append("not existing parks")
+        target = {"all": "Every valid zone", "add_ha": f"Add {st.target_value:g} ha",
+                  "add_pct": f"Increase park area by {st.target_value:g}%"}[st.target_mode]
+        suit = html.escape(st.suitability_layer or "—")
+        rules = (f"≥ {st.min_zone_ha:g} ha, ≥ {st.min_width_m:g} m wide, "
+                 f"{st.building_setback_m:g} m from buildings, {st.road_setback_m:g} m from "
+                 f"the street, compactness ≥ {st.min_compactness:g}; small zones merged "
+                 + (f"within {st.absorb_gap_m:g} m" if st.absorb_gap_m > 0 else "— off"))
+        rows = [("Study area", where),
+                ("Suitability", f"{suit} ≥ {st.threshold:.2f}"),
+                ("Land", f"{n_d} zoning district{'s' if n_d != 1 else ''}; "
+                         + ", ".join(land)),
+                ("Rules", rules),
+                ("Target", html.escape(target))]
+        self.settings_lbl.setText("<table cellspacing='0'>" + "".join(
+            f"<tr><td style='color:#666; padding:2px 10px 2px 0; vertical-align:top'>{k}</td>"
+            f"<td style='padding:2px 0'>{v}</td></tr>" for k, v in rows) + "</table>")
+
+    def _start_editing(self) -> None:
+        lyr = self.zones_layer
+        if lyr is None:
+            return
+        self.iface.setActiveLayer(lyr)
+        if not lyr.isEditable():
+            lyr.startEditing()
+        self.iface.messageBar().pushMessage(
+            TAG, "Editing is on: reshape a zone with the Vertex tool or draw one with Add "
+                 "Polygon, then press Re-validate edits.", level=Qgis.MessageLevel.Info,
+            duration=8)
+
     # ------------------------------------------------------------- suitability
     def _refresh_suit_layers(self, *_):
         cur = self.suit_combo.currentData()
@@ -594,14 +1207,16 @@ class HcdDock(QDockWidget):
             if (lyr.type() == Qgis.LayerType.Vector
                     and lyr.geometryType() == Qgis.GeometryType.Polygon
                     and not lyr.name().lower().startswith("suitab")
-                    and lyr.name() not in ("Study area", "Existing parks", "Buildings",
-                                           "Parcels", "Zoning districts")
-                    and not lyr.name().startswith("Greenspace zones")):
+                    and lyr.name() not in ("Study area", "City limits", "Existing parks",
+                                           "Buildings", "Parcels", "Zoning districts",
+                                           "Census tracts")
+                    and not lyr.name().startswith(("Greenspace zones", "Community:"))):
                 self.suit_combo.addItem(f"◇ {lyr.name()}", lyr.id())
         i = self.suit_combo.findData(cur) if cur else 0
         self.suit_combo.setCurrentIndex(max(i, 0))
         self.suit_combo.blockSignals(False)
         self._on_suit_changed()
+        self._refresh()
 
     def _suit_layer(self):
         lid = self.suit_combo.currentData()
@@ -633,7 +1248,7 @@ class HcdDock(QDockWidget):
     def _suit_spec(self):
         lyr = self._suit_layer()
         if lyr is None:
-            raise ValueError("Choose a suitability layer (step 2).")
+            raise ValueError("Choose a suitability layer (the Suitability step).")
         # read everything here, on the GUI thread; the background task only computes
         if lyr.type() == Qgis.LayerType.Raster:
             from hcd_core.engine.zoning import read_suitability_raster
@@ -645,29 +1260,104 @@ class HcdDock(QDockWidget):
         return ("polygons_gdf", layer_to_gdf(lyr), field)
 
     # ------------------------------------------------------------- params
-    def params(self):
-        from hcd_core.engine.zoning import ZoneParams
-
-        target = None
-        mode, val = self.target_mode.currentIndex(), self.target_val.value()
-        if mode == 1:
-            target = val
-        elif mode == 2 and self.ctx is not None:
-            base = self._baseline_park_ha()
-            target = base * val / 100 if base else None
-        return ZoneParams(
+    # ------------------------------------------------------------- settings
+    def settings(self) -> DockSettings:
+        """Read every choice on every page into one object (see settings.py)."""
+        c = self._selected_city()
+        if self.comm_rb.isChecked():
+            scope = "boundary" if self._custom_area is not None else "tracts"
+        else:
+            scope = "city"
+        lyr = self._suit_layer()
+        field = self.field_combo.currentText()
+        fields_ = [f.name() for f in lyr.fields()] if lyr is not None and \
+            lyr.type() == Qgis.LayerType.Vector else []
+        return DockSettings(
+            city_geoid=c.geoid if c is not None else None,
+            scope=scope,
+            tracts=tuple(self._checked_tracts()) if scope == "tracts" else (),
+            community_name=self.comm_name.text().strip(),
+            suitability_layer=lyr.name() if lyr is not None else None,
+            score_field=field if field in fields_ else None,
             threshold=self.thr_slider.value() / 100,
-            eligible_districts=self._checked_districts(),
+            districts=self._checked_districts(),
             acquirable_only=self.acq_chk.isChecked(),
-            exclude_existing_parks=self.parks_chk.isChecked(),
             public_only=self.public_chk.isChecked(),
-            building_setback_m=self.setback.value(),
-            smooth_m=self.smooth.value(),
+            exclude_existing_parks=self.parks_chk.isChecked(),
             min_zone_ha=self.min_ha.value(),
             min_width_m=self.min_w.value(),
+            building_setback_m=self.setback.value(),
+            road_setback_m=self.road_setback.value(),
+            absorb_gap_m=self.absorb_gap.value(),
+            smooth_m=self.smooth.value(),
             min_compactness=self.compact.value(),
-            target_ha=target,
+            target_mode=TARGET_MODES[self.target_mode.currentIndex()],
+            target_value=self.target_val.value(),
         )
+
+    def apply_settings(self, st: DockSettings) -> None:
+        """Write a DockSettings back into the pages. The city and a boundary-layer
+        community are not restored (they need a load / a layer); tracts are."""
+        if st.scope == "tracts" and st.tracts and self.ctx is not None:
+            self.comm_rb.setChecked(True)
+            self.preset_combo.setCurrentIndex(self.preset_combo.count() - 1)
+            self._custom_area = None
+            self._set_tracts(st.tracts)
+        elif st.scope == "city":
+            self.whole_rb.setChecked(True)
+        self.comm_name.setText(st.community_name)
+        if st.suitability_layer:
+            i = next((k for k in range(self.suit_combo.count())
+                      if self.suit_combo.itemText(k)[2:] == st.suitability_layer), -1)
+            if i >= 0:
+                self.suit_combo.setCurrentIndex(i)
+        if st.score_field and self.field_combo.findText(st.score_field) >= 0:
+            self.field_combo.setCurrentText(st.score_field)
+        self.thr_slider.setValue(round(st.threshold * 100))
+        self._check_districts(None)
+        if st.districts is not None:
+            keep = set(st.districts)
+            for it in self._district_items():
+                it.setCheckState(Qt.CheckState.Checked if it.data(Qt.ItemDataRole.UserRole)
+                                 in keep else Qt.CheckState.Unchecked)
+        self.acq_chk.setChecked(st.acquirable_only)
+        self.public_chk.setChecked(st.public_only)
+        self.parks_chk.setChecked(st.exclude_existing_parks)
+        for w, v in ((self.min_ha, st.min_zone_ha), (self.min_w, st.min_width_m),
+                     (self.setback, st.building_setback_m),
+                     (self.road_setback, st.road_setback_m),
+                     (self.absorb_gap, st.absorb_gap_m), (self.smooth, st.smooth_m),
+                     (self.compact, st.min_compactness), (self.target_val, st.target_value)):
+            w.setValue(v)
+        self.target_mode.setCurrentIndex(TARGET_MODES.index(st.target_mode))
+        self._preview_threshold()
+        self._refresh()
+
+    def _load_settings_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Reuse settings", os.path.expanduser("~"),
+                                              "HCD export (*.json)")
+        if not path:
+            return
+        try:
+            with open(path) as f:
+                meta = json.load(f)
+            st = DockSettings.from_dict(meta.get("settings") or {})
+        except (OSError, ValueError) as e:
+            self._error(f"Could not read settings: {e}")
+            return
+        if not meta.get("settings"):
+            self._error("That file has no saved settings (exported before v0.3).")
+            return
+        self.apply_settings(st)
+        self._describe_settings()
+        self.iface.messageBar().pushMessage(TAG, f"Settings loaded from {path}",
+                                            level=Qgis.MessageLevel.Success, duration=5)
+
+    def params(self):
+        """The engine's ZoneParams for the current settings."""
+        st = self.settings()
+        base = self._baseline_park_ha() if st.target_mode == "add_pct" and self.ctx else None
+        return st.zone_params(base)
 
     def _baseline_park_ha(self) -> float:
         import shapely
@@ -697,6 +1387,8 @@ class HcdDock(QDockWidget):
         self.progress.setVisible(True)
         self._task = DelineateTask(self.ctx, spec, p, runs_dir(), self._done)
         self._task.progressChanged.connect(self._on_progress)
+        self.wizard.busy = True
+        self._refresh()
         QgsApplication.taskManager().addTask(self._task)
 
     def _on_progress(self, x) -> None:
@@ -709,6 +1401,8 @@ class HcdDock(QDockWidget):
         self.run_btn.setEnabled(True)
         self.progress.setVisible(False)
         self._task = None
+        self.wizard.busy = False
+        self._refresh()
         if not ok:
             if task.error:
                 log(task.error, Qgis.MessageLevel.Critical)
@@ -723,8 +1417,11 @@ class HcdDock(QDockWidget):
             return
         self.last_task = task
         self.last_suitable = task.suitable
+        self._results_area = task.ctx.study_area_key
         self._run_n += 1
-        name = f"Greenspace zones · run {self._run_n}"
+        sa = task.ctx.known_study_area
+        where = sa.label.split(" — ")[-1] if sa is not None and task.ctx.is_community else ""
+        name = f"Greenspace zones · run {self._run_n}" + (f" · {where}" if where else "")
         lyr = QgsVectorLayer(f"{task.out_path}|layername=zones", name, "ogr")
         grp = getattr(self, "_results_group", None)
         try:
@@ -739,10 +1436,11 @@ class HcdDock(QDockWidget):
         styles.style_zones(lyr)
         self.zones_layer = lyr
         self._apply_filter()
-        for b in (self.reval_btn, self.ba_btn, self.export_btn):
+        for b in (self.edit_btn, self.reval_btn, self.ba_btn, self.export_btn):
             b.setEnabled(True)
         self.ba_btn.setChecked(True)
         self._show_results(task.result.zones, task.result.summary, task.impact)
+        self.wizard.go_to("review")
         self._activate_inspect()
         log(f"run {self._run_n}: {task.elapsed:.1f}s → {task.out_path}")
         self.iface.messageBar().pushMessage(
@@ -761,6 +1459,9 @@ class HcdDock(QDockWidget):
                         f"vertical-align:top'>{label}</td><td style='padding:3px 0'>{value}"
                         f"{note}</td></tr>")
 
+        sa = self.ctx.known_study_area if self.ctx is not None else None
+        if sa is not None:
+            row("Study area", html.escape(sa.label))
         row("New parks", f"<b style='color:#1565c0; font-size:14px'>{s['n_proposed']}</b> "
                          f"zones · <b>{s['proposed_ha']:.1f} ha</b>")
         if s.get("target_ha"):
@@ -771,10 +1472,13 @@ class HcdDock(QDockWidget):
         row("Park area", f"{s['baseline_park_ha']:.0f} ha → "
                          f"<b>+{(s.get('pct_increase') or 0):.0f}%</b>")
         if impact:
-            row("Live ≤ 400 m from a park",
-                f"{impact['pct_within_400m_before']:.0f}% → "
-                f"<b>{impact['pct_within_400m_after']:.0f}%</b>",
-                f"+{impact['residents_gaining_access']:,} residents (straight-line, best case)")
+            pct = impact.get("pct_change")
+            row("Park within 400 m of home",
+                f"{impact['park_ha_within_400m_before']:.2f} → "
+                f"<b>{impact['park_ha_within_400m_after']:.2f} ha</b> on average"
+                + (f" (<b>+{pct:.0f}%</b>)" if pct else ""),
+                f"{impact['residents_gaining_park_area']:,} of {impact['pop_in_study_area']:,} "
+                "residents get more park within reach (straight line, parks of any size)")
         if s.get("n_alternate"):
             row("Backups", f"{s['n_alternate']} zones",
                 "pass every rule but weren't needed to reach the target")
@@ -879,7 +1583,8 @@ class HcdDock(QDockWidget):
                 f"</b></td><td style='padding:4px 0'>{r['source']}<br>"
                 f"<span style='color:#888'>Position: {r['position']}</span><br>"
                 f"{r['check']}</td></tr>")
-        out.append("</table><p style='color:#888'>Planning-level screening data — zone edges "
+        out.append("</table><p style='color:#888'>Checks were measured for the whole city. "
+                   "Planning-level screening data — zone edges "
                    "can differ from the basemap by a few metres. Check sites on the ground "
                    "or against survey data before acting.</p>")
         self.quality_lbl.setText("".join(out))
@@ -964,6 +1669,11 @@ class HcdDock(QDockWidget):
                     self.table.setRowCount(0)
             except RuntimeError:  # C++ object already deleted
                 self.zones_layer = None
+        for attr in ("_tracts_layer", "_community_layer", "_study_layer"):
+            if self._live(getattr(self, attr, None)) is None:
+                setattr(self, attr, None)
+        if self._tracts_layer is None and getattr(self, "pick_btn", None) is not None:
+            self.pick_btn.setChecked(False)
         self._refresh_suit_layers()
 
     # ------------------------------------------------------------- edit loop
@@ -995,7 +1705,8 @@ class HcdDock(QDockWidget):
                                 prk)
             z = validate_zones(z, p, buildings=ctx.layers.get("buildings"), parks=prk,
                                study_area=ctx.study_area_wgs84, crs=ctx.crs,
-                               eligible_districts=p.eligible_districts)
+                               eligible_districts=p.eligible_districts,
+                               parcels=ctx.layers["parcels"])
             # ids for new polygons; status follows the gate, ranks are left as they were
             used = [int(str(x)[1:]) for x in z["zone_id"].dropna()
                     if str(x).startswith("N") and str(x)[1:].isdigit()]
@@ -1065,7 +1776,15 @@ class HcdDock(QDockWidget):
             os.remove(path)
         gdf[gdf["status"] == "proposed"].to_file(path, layer="proposed_zones", driver="GPKG")
         gdf.to_file(path, layer="all_zones", driver="GPKG")
-        meta = {"package": self.package, "params": self.params().to_dict(),
+        sa = self.ctx.known_study_area if self.ctx is not None else None
+        meta = {"package": self.package, "settings": self.settings().to_dict(),
+                "params": self.params().to_dict(),
+                "study_area": {"key": getattr(sa, "key", None),
+                               "label": getattr(sa, "label", None),
+                               "parent": getattr(sa, "parent", None),
+                               "tracts": self._checked_tracts()
+                               if self.ctx is not None and self.ctx.is_community
+                               and self._custom_area is None else None},
                 "summary_html": self.summary.text()}
         with open(path.replace(".gpkg", ".json"), "w") as f:
             json.dump(meta, f, indent=2, default=str)
@@ -1090,9 +1809,10 @@ class HcdDock(QDockWidget):
                 pass
             self._task.cancel()
             self._task = None
-        tool = getattr(self, "_inspect_tool", None)
-        if tool is not None and self.iface.mapCanvas().mapTool() is tool:
-            self.iface.mapCanvas().unsetMapTool(tool)
+        for name in ("_inspect_tool", "_pick_tool"):
+            tool = getattr(self, name, None)
+            if tool is not None and self.iface.mapCanvas().mapTool() is tool:
+                self.iface.mapCanvas().unsetMapTool(tool)
         if getattr(self, "_popup", None) is not None:
             self._popup.deleteLater()
             self._popup = None

@@ -63,6 +63,22 @@ Carried from M0 spikes. Move items into issues once the repo is on GitHub.
       pinned against the running QGIS's bundled versions. (0005)
 - [ ] Report QGIS 3.44.14 macOS pydantic / pydantic-core mismatch upstream. (0005)
 
+## After the November 2026 review (SOW v0.3 plan)
+
+- [x] **Community study area** — census tracts / boundary layer; Near Westside preset
+      (0011).
+- [x] **Wizard UI** — one page per step, Back / Next, gated Next (0011).
+- [x] Keep all dock settings in one state object (`hcd_qgis/settings.py`); exports carry
+      it and *Reuse settings from an export…* reloads it.
+- [x] Access measure without a size floor: park area within 400 m (0012).
+- [x] Park setback from the road right-of-way (parcel edges facing a street) (0013).
+- [x] `absorb_small_zones` (0013). No effect on the Syracuse sample: small zones are
+      isolated lots. User-directed merges belong in the edit step.
+- [ ] Confirm the road setback distance (3 m provisional) with Prof. Xun. (0013)
+- [ ] Two-stage suitability: rule tree (eligibility) → weighted average (score).
+- [ ] Edit agent: typed edit operations → `build_edit_script` → preview / accept / undo.
+- [ ] Data-quality checks per community (now measured for the whole city).
+
 ## Housekeeping
 
 - [ ] Revoke and regenerate the old Gemini and Census keys (SOW App. C) before any push.
