@@ -287,3 +287,10 @@ def test_outline_lists_the_steps_in_words(ws, tmp_path):
     o = r["outline"]
     assert "grow the park" in o["headline"]
     assert o["steps"][0]["text"].startswith("Select") and len(o["steps"]) == r["n_steps"]
+
+
+def test_outline_headline_is_the_revision_not_its_original(ws, tmp_path):
+    a = ws.expand_park(_test_park(ws), 20)
+    r = ws.revise(a.proposal_id, distance_m=10)
+    o = check_proposal_script(ws, r.proposal_id, str(tmp_path))["outline"]
+    assert o["headline"].startswith("revision of A1"), o["headline"]

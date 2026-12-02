@@ -645,7 +645,8 @@ class HcdDock(QDockWidget):
         path = self._package_path()
         if not path or not os.path.exists(path):
             self._error(f"Study package not found: {path}\n"
-                        "Run scripts/make_sample_data.py first.")
+                        "Download hcd-sample-data-syracuse.zip from the GitHub release "
+                        "and unzip it into data/samples (see README).")
             return
         try:
             QgsApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)

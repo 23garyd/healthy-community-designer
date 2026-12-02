@@ -824,7 +824,10 @@ class DesignWorkspace:
         pr.status = "applied"
         pr.preview = {**(pr.preview or {}), "result": self.zone_summary()}
         for q in self.proposals.values():
-            if q is not pr and q.action == "search_settings" and q.status == "pending":
+            # one set of settings is in force: earlier applied ones (and pending
+            # alternatives) are set aside, so Undo is only offered on the current one
+            if q is not pr and q.action == "search_settings" and q.status in (
+                    "pending", "applied"):
                 self._supersede(q, pid)
         changed = []
         for q in self.proposals.values():
