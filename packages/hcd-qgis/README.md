@@ -53,9 +53,19 @@ the page is complete, and the reason is shown just above it.
    the same gate as the search. Its questions appear as clickable answers; a plan arrives
    ticked in the *Proposals* checklist. Nothing changes until you press **Apply ticked**;
    proposals that fail the gate cannot be applied. Pending proposals are drawn in the
-   **HCD proposals** layer, applied ones in **HCD design**. *Save design…* writes a
-   GeoPackage, a replay script and the session log. Starting a new search starts a new
-   conversation.
+   **HCD proposals** layer, applied ones in **HCD design**. Starting a new search starts a
+   new conversation.
+
+   Since [0015](../../docs/decisions/0015-qgis-scripts-revisions-settings.md):
+   - **Script…** shows the selected proposal as a QGIS Processing script (buffer,
+     difference, …), checked against HCD's polygon; copy it, save it, or **Run in QGIS**.
+   - Claude can **revise** a proposal ("make it smaller", "keep it 5 m off Gifford St",
+     "only 10 m") instead of starting over; the revision replaces it when applied.
+   - Claude can **try other search settings** ("what would a 5 m road setback change?"):
+     a settings proposal shows zones before vs after; applying it re-runs the search
+     without leaving the page, and the conversation continues.
+   - *Save design…* writes the GeoPackage, `_qgis.py` + `_inputs.gpkg` (rebuild the design
+     in QGIS), `_replay.py` and the session log.
 
    **API key:** `ANTHROPIC_API_KEY` (Settings ▸ Options ▸ System ▸ Environment), or paste it
    on the page once: it is stored in QGIS's encrypted authentication database (QGIS asks

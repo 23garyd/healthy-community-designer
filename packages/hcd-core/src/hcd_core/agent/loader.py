@@ -46,12 +46,16 @@ def load_workspace(package: str, community: str | None = "syracuse_near_westside
         L = subset_layers(L, area)
     inside = gpd.GeoSeries([area.polygon], crs="EPSG:4326").to_crs(crs).iloc[0]
     tif = os.path.splitext(package)[0] + "_suitability.tif"
-    if os.path.exists(tif):
-        suit = suitability_from_raster(read_suitability_raster(tif), p.threshold, crs,
-                                       within=inside.buffer(50))
-    else:
-        suit = suitability_from_polygons(L["suitability_polygons"], p.threshold, crs,
-                                         within=inside.buffer(50))
-    zones = delineate_zones(suit, L["parcels"], L.get("buildings"), L.get("parks"), crs, p,
-                            study_area=area.polygon).zones
-    return DesignWorkspace(L, area, zones=zones, params=p)
+    raster = read_suitability_raster(tif) if os.path.exists(tif) else None
+
+    def search(q: ZoneParams):
+        """The zone search with settings ``q`` (also used for settings proposals)."""
+        if raster is not None:
+            suit = suitability_from_raster(raster, q.threshold, crs, within=inside.buffer(50))
+        else:
+            suit = suitability_from_polygons(L["suitability_polygons"], q.threshold, crs,
+                                             within=inside.buffer(50))
+        return delineate_zones(suit, L["parcels"], L.get("buildings"), L.get("parks"), crs,
+                               q, study_area=area.polygon).zones
+
+    return DesignWorkspace(L, area, zones=search(p), params=p, search=search)

@@ -76,7 +76,11 @@ Carried from M0 spikes. Move items into issues once the repo is on GitHub.
       isolated lots. User-directed merges belong in the edit step.
 - [ ] Confirm the road setback distance (3 m provisional) with Prof. Xun. (0013)
 - [ ] Two-stage suitability: rule tree (eligibility) → weighted average (score).
-- [ ] Edit agent: typed edit operations → `build_edit_script` → preview / accept / undo.
+- [x] Edit agent: typed edit operations → QGIS Processing script per proposal, shown
+      and checked before Apply; `revise_proposal`; search-settings proposals (0015).
+- [ ] Run the new headless QGIS tests (script via real Processing, settings re-run) on the
+      Mac, and the 4 new evals with the API key. (0015)
+- [ ] Undo for an applied proposal (today: revise it, or start a new conversation).
 - [ ] Data-quality checks per community (now measured for the whole city).
 
 ## Housekeeping

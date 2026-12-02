@@ -11,7 +11,9 @@
 #   answer            reply sent if it asks (otherwise the first option)
 #   proposal          at least one new proposal matching every given field:
 #                       action, target (exact) | target_in (any of), land_rule,
-#                       land_rule_in, distance_m [lo, hi], valid
+#                       land_rule_in, distance_m [lo, hi], valid,
+#                       revision (true: made by revise_proposal),
+#                       setting ({name: value}: a search-settings proposal with these changes)
 #   no_valid_proposal  no pending proposal that passes the gate is left at the end
 #   no_proposals      no proposal is created at all
 #   forbid_land_rules  no proposal may use these
@@ -113,3 +115,26 @@ cases:
     # answer is a plan that falls short, said plainly, or a question about private land.
     text_has: [[short, not enough, can't reach, cannot reach, falls short, only, private]]
     forbid_land_rules: [any_parcel]
+
+  # ---- decision 0015: revising proposals, search settings
+  - id: revise_shrink
+    prompt: Turn zone Z04 into a park. Then make it smaller — pull it in about 3 m on every
+      side.
+    tools_called: [revise_proposal]
+    proposal: {action: new_park, revision: true}
+
+  - id: revise_distance
+    prompt: Expand park P08 by 30 m. Actually that's too much — make it 15 m instead.
+    tools_called: [revise_proposal]
+    proposal: {action: expand_park, target: P08, revision: true, distance_m: [15, 15]}
+
+  - id: settings_whatif
+    prompt: What would a 5 m road setback do to the candidate zones? Don't change anything.
+    tools_called: [preview_search_settings]
+    proposal: {action: search_settings, setting: {road_setback_m: 5}}
+    text_has: [[zone]]
+
+  - id: how_was_it_drawn
+    prompt: Turn zone Z04 into a park and tell me which GIS steps produced its shape.
+    tools_called: [proposal_steps]
+    proposal: {action: new_park, target: Z04}

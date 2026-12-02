@@ -17,6 +17,35 @@ from qgis.core import QgsTask
 from .qgis_io import StudyContext
 
 
+def search_zones(ctx: StudyContext, suit_spec: tuple, params, progress=None):
+    """The zone search, pure computation (no file I/O, no QGIS objects): suitability at
+    ``params.threshold`` → delineated zones. → (suitable polygons, ZoneResult).
+
+    Shared by the dock's search task and the design assistant's search-settings dry run
+    (decision 0015)."""
+    from hcd_core.engine.zoning import (
+        delineate_zones,
+        suitability_from_polygons,
+        suitability_from_raster,
+    )
+
+    kind, thr = suit_spec[0], params.threshold
+    # a community only needs the suitability around it (scores are still
+    # normalised over the whole surface — decision 0011)
+    within = ctx.area_geom().buffer(50) if ctx.is_community else None
+    if kind == "raster":
+        suit = suitability_from_raster(suit_spec[1], thr, ctx.crs, within=within)
+    else:
+        _, g, field = suit_spec
+        suit = suitability_from_polygons(g, thr, ctx.crs, field or "score", within=within)
+    if progress is not None and not progress(30):
+        return suit, None
+    L = ctx.layers
+    result = delineate_zones(suit, L["parcels"], L.get("buildings"), L.get("parks"), ctx.crs,
+                             params, study_area=ctx.study_area_wgs84)
+    return suit, result
+
+
 class DelineateTask(QgsTask):
     """suit_spec is one of
         ("raster", Raster)                      — already read on the GUI thread
@@ -37,35 +66,18 @@ class DelineateTask(QgsTask):
     def run(self) -> bool:  # worker thread — no file I/O, no QGIS objects
         t0 = time.time()
         try:
-            from hcd_core.engine.zoning import (
-                delineate_zones,
-                suitability_from_polygons,
-                suitability_from_raster,
-            )
-
             ctx = self.ctx
-            kind, thr = self.suit_spec[0], self.params.threshold
-            # a community only needs the suitability around it (scores are still
-            # normalised over the whole surface — decision 0011)
-            within = ctx.area_geom().buffer(50) if ctx.is_community else None
-            if kind == "raster":
-                suit = suitability_from_raster(self.suit_spec[1], thr, ctx.crs, within=within)
-            else:
-                _, g, field = self.suit_spec
-                suit = suitability_from_polygons(g, thr, ctx.crs, field or "score",
-                                                 within=within)
-            self.suitable = suit
-            self.setProgress(30)
-            if self.isCanceled():
-                return False
 
-            L = ctx.layers
-            self.result = delineate_zones(suit, L["parcels"], L.get("buildings"),
-                                          L.get("parks"), ctx.crs, self.params,
-                                          study_area=ctx.study_area_wgs84)
-            self.setProgress(80)
-            if self.isCanceled():
+            def progress(x):
+                self.setProgress(x)
+                return not self.isCanceled()
+
+            self.suitable, self.result = search_zones(ctx, self.suit_spec, self.params,
+                                                      progress)
+            if self.result is None or self.isCanceled():
                 return False
+            self.setProgress(80)
+            L = ctx.layers
 
             sa = ctx.known_study_area
             if sa is not None and "demographics" in L:

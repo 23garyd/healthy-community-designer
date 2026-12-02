@@ -6,7 +6,11 @@ applied only through :meth:`DesignAgent.confirm`, which the UI calls. The model 
 tool that applies anything.
 
 ``send()`` is synchronous and touches no QGIS objects, so the plugin runs it inside a
-``QgsTask`` and applies confirmed proposals to map layers on the GUI thread.
+``QgsTask`` and applies confirmed proposals to map layers on the GUI thread. Inside QGIS
+the *tools* do not run on that worker: ``tool_executor`` hands each one to the GUI thread,
+so only the network request happens in the background. pyproj keeps its PROJ context in
+a Python thread-local, and QGIS's pooled task threads get a fresh Python thread state for
+every task; creating CRS objects there crashed QGIS (EXC_BAD_ACCESS in libproj, 0015).
 """
 from __future__ import annotations
 
@@ -88,7 +92,8 @@ class DesignAgent:
                  max_tool_rounds: int = 16, max_tokens: int = 2048,
                  log_path: str | None = None,
                  on_event: Callable[[str, dict], None] | None = None,
-                 request_kwargs: dict | None = None):
+                 request_kwargs: dict | None = None,
+                 tool_executor: Callable[[Callable[[], Any]], Any] | None = None):
         self.ws = ws
         self.tools = ToolRunner(ws)
         self.client = client
@@ -98,6 +103,8 @@ class DesignAgent:
         self.log_path = log_path
         self.on_event = on_event
         self.request_kwargs = request_kwargs or {}
+        #: runs ``fn()`` for each tool call and returns its result; None = here
+        self.tool_executor = tool_executor
         self.messages: list[dict] = []
         self.usage = dict.fromkeys(USAGE_KEYS, 0)
         self.n_requests = 0
@@ -108,19 +115,49 @@ class DesignAgent:
                               "study_area": ws.area.label, "tools": [t["name"] for t in TOOLS]})
 
     # ----------------------------------------------------------------- person
-    def confirm(self, apply_ids: list[str], reject_ids: list[str] = ()) -> list[str]:
-        """The person applies some proposals and rejects others (called by the UI)."""
-        done = self.ws.apply(list(apply_ids))
+    def confirm(self, apply_ids: list[str], reject_ids: list[str] = (), *,
+                zones=None) -> list[str]:
+        """The person applies some proposals and rejects others (called by the UI).
+
+        A search-settings proposal re-runs the zone search; the plugin passes the re-run
+        results as ``zones`` so the map layer and the workspace agree."""
+        props = self.ws.proposals
+        settings = [i for i in apply_ids if i in props and props[i].action == "search_settings"
+                    and props[i].status == "pending"]
+        if len(settings) > 1:
+            raise ValueError("apply one search-settings proposal at a time")
+        done = self.ws.apply([i for i in apply_ids if i not in settings])
         for pid in reject_ids:
-            if pid in self.ws.proposals and self.ws.proposals[pid].status == "pending":
+            if pid in props and props[pid].status == "pending":
                 self.ws.withdraw(pid)
         parts = []
         if done:
             parts.append(f"applied {', '.join(done)}")
+            replaced = [props[i].revises for i in done if props[i].revises]
+            if replaced:
+                parts.append(f"so {', '.join(replaced)} {'is' if len(replaced) == 1 else 'are'}"
+                             " replaced by the revision")
         if reject_ids:
             parts.append(f"rejected {', '.join(reject_ids)}")
-        if parts:
-            self._notes.append("[The planner " + " and ".join(parts) + " in the plugin.]")
+        note = ("[The planner " + " and ".join(parts) + " in the plugin.") if parts else ""
+        if settings:
+            sid = settings[0]
+            before = self.ws.zone_summary()
+            out = self.ws.apply_settings(sid, zones=zones)
+            done.append(sid)
+            ch = ", ".join(f"{k} {props[sid].params['before'][k]:g} → {v:g}"
+                           for k, v in out["changes"].items())
+            z = out["zones"]
+            msg = (f"applied search settings {sid} ({ch}). The zone search was re-run: "
+                   f"{before['n_valid_zones']} → {z['n_valid_zones']} valid zones "
+                   f"({before['valid_zone_ha']} → {z['valid_zone_ha']} ha). Zone ids have "
+                   "changed: call list_candidate_zones before using any zone id")
+            if out["rechecked_changed"]:
+                msg += (". Re-checked under the new rules, these pending proposals changed "
+                        f"pass/fail: {', '.join(out['rechecked_changed'])}")
+            note = (note + " " if note else "[") + "The planner " + msg + "."
+        if note:
+            self._notes.append(note + "]")
         self._log("confirm", {"applied": done, "rejected": list(reject_ids)})
         return done
 
@@ -215,7 +252,10 @@ class DesignAgent:
         self._event("tool_start", {"name": name, "input": args})
         t = time.time()
         n_before = len(self.ws.proposals)
-        out, is_err = self.tools.run(name, args)
+        if self.tool_executor is not None:
+            out, is_err = self.tool_executor(lambda: self.tools.run(name, args))
+        else:
+            out, is_err = self.tools.run(name, args)
         ms = round(1000 * (time.time() - t))
         new = list(self.ws.proposals)[n_before:]
         if name in PROPOSE_TOOLS:
@@ -247,14 +287,23 @@ class DesignAgent:
                                default=str) + "\n")
 
     def save_design(self, path: str) -> str:
-        """Applied proposals → GeoPackage layer ``design``; pending → ``design_pending``;
-        plus the replay script beside it."""
+        """Applied proposals → GeoPackage layer ``design``; pending → ``design_pending``.
+        Beside it: ``_qgis.py``, a QGIS Processing script that rebuilds every applied
+        proposal from ``_inputs.gpkg`` (decision 0015), and ``_replay.py``, the hcd_core
+        calls of the session."""
         d = self.ws.design_layer(("applied",))
         p = self.ws.design_layer(("pending",))
         if len(d):
             d.to_file(path, layer="design", driver="GPKG")
         if len(p):
             p.to_file(path, layer="design_pending", driver="GPKG")
-        with open(os.path.splitext(path)[0] + "_replay.py", "w") as f:
+        stem = os.path.splitext(path)[0]
+        with open(stem + "_replay.py", "w") as f:
             f.write(self.ws.replay_script())
+        applied = [i for i, q in self.ws.proposals.items()
+                   if q.status == "applied" and q.geometry is not None]
+        if applied:
+            inputs = self.ws.export_script_inputs(applied, stem + "_inputs.gpkg")
+            with open(stem + "_qgis.py", "w") as f:
+                f.write(self.ws.design_script(applied, inputs))
         return path
