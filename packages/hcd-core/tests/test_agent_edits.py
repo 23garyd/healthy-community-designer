@@ -57,7 +57,7 @@ def test_expand_script_reproduces_the_engine(ws, tmp_path):
     for alg in ("native:buffer", "native:difference", "native:intersection",
                 "native:extractbylocation"):
         assert alg in s
-    assert "from qgis import processing" in s and "QgsProject.instance().addMapLayer" in s
+    assert "import processing" in s and "Processing.initialize()" in s and "QgsProject.instance().addMapLayer" in s
     assert "park_id = 'P02'" in s or "park_id = 'P01'" in s
     assert "road setback" in s and "acquirable" in s
     compile(s, "x", "exec")
