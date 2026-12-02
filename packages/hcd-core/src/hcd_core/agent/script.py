@@ -29,6 +29,7 @@ import textwrap
 from dataclasses import dataclass
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import shapely
 
@@ -262,6 +263,10 @@ class Builder:
             out = self._expand(pr, pr.target, pr.params["distance_m"],
                                pr.params["land_rule"], pid.lower())
         elif pr.action == "new_park" and "zone_id" in pr.params:
+            self._header(pr, f"the candidate zone {pr.params['zone_id']} as it is: its "
+                             "outline was drawn by HCD's zone search (wizard step 7) "
+                             "under the rules in force then, so the script takes it from "
+                             "the search results")
             out = self.feature(pr.params["zone_id"], pr)
         elif pr.action == "new_park":
             out = self._parcel_park(pr)
@@ -701,8 +706,11 @@ class _Processing:
         elif alg == "native:buffer":
             g = self._layer(p["INPUT"]).geometry
             j = "mitre" if p.get("JOIN_STYLE") == 1 else "round"
-            b = g.buffer(p["DISTANCE"], quad_segs=p.get("SEGMENTS", 5), join_style=j,
-                         mitre_limit=p.get("MITER_LIMIT", 2.0))
+            # shapely directly: GeoSeries.buffer's keywords differ between geopandas 1.1
+            # (bundled with QGIS 3.44) and 1.2, and quad_segs clashed there (0016)
+            b = shapely.buffer(np.asarray(g.values), p["DISTANCE"],
+                               quad_segs=p.get("SEGMENTS", 5), join_style=j,
+                               mitre_limit=p.get("MITER_LIMIT", 2.0))
             out = _one(_polys(_union(b)), crs)
         elif alg == "native:difference":
             a, b = self._layer(p["INPUT"]), _union(self._layer(p["OVERLAY"]).geometry)

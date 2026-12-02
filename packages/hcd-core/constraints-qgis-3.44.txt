@@ -1,0 +1,8 @@
+# The versions QGIS 3.44 LTR bundles on macOS (decision 0005). CI tests hcd-core against
+# them too, so code that only works with newer releases is caught before it reaches QGIS
+# (decision 0016: a geopandas 1.1 vs 1.2 keyword difference broke every script check).
+geopandas==1.1.4
+shapely==2.1.2
+pandas==3.0.5
+pyproj==3.7.2
+pyogrio==0.13.0
