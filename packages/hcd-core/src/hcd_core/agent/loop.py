@@ -127,9 +127,13 @@ class DesignAgent:
         if len(settings) > 1:
             raise ValueError("apply one search-settings proposal at a time")
         done = self.ws.apply([i for i in apply_ids if i not in settings])
+        restored = []
         for pid in reject_ids:
             if pid in props and props[pid].status == "pending":
+                before = {k: q.status for k, q in props.items()}
                 self.ws.withdraw(pid)
+                restored += [k for k, q in props.items()
+                             if before[k] == "superseded" and q.status != "superseded"]
         parts = []
         if done:
             parts.append(f"applied {', '.join(done)}")
@@ -139,6 +143,9 @@ class DesignAgent:
                              " replaced by the revision")
         if reject_ids:
             parts.append(f"rejected {', '.join(reject_ids)}")
+            if restored:
+                parts.append(f"so {', '.join(restored)} (which the rejected revision had "
+                             "replaced) is pending again")
         note = ("[The planner " + " and ".join(parts) + " in the plugin.") if parts else ""
         if settings:
             sid = settings[0]
@@ -159,6 +166,23 @@ class DesignAgent:
         if note:
             self._notes.append(note + "]")
         self._log("confirm", {"applied": done, "rejected": list(reject_ids)})
+        return done
+
+    def undo(self, ids: list[str]) -> list[str]:
+        """The person undoes applied proposals (called by the UI): each goes back to
+        pending, and what it replaced comes back."""
+        done, back = [], []
+        for pid in ids:
+            if pid in self.ws.proposals and self.ws.proposals[pid].status == "applied":
+                back += self.ws.unapply(pid)
+                done.append(pid)
+        if done:
+            note = (f"[The planner undid {', '.join(done)} in the plugin; "
+                    f"{'it is' if len(done) == 1 else 'they are'} pending again")
+            if back:
+                note += f", and {', '.join(back)} (which it had replaced) is applied again"
+            self._notes.append(note + ".]")
+        self._log("undo", {"undone": done, "restored": back})
         return done
 
     def send(self, text: str) -> TurnResult:

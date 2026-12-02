@@ -461,6 +461,45 @@ def render(steps: list[Step], results: list[tuple[str, Var, str, float]], inputs
     return "\n".join(lines) + "\n"
 
 
+#: what each algorithm does, in plain words (for steps without their own comment)
+ALG_WORDS = {
+    "native:extractbyexpression": "select features",
+    "native:buffer": "buffer",
+    "native:difference": "cut away (difference)",
+    "native:intersection": "keep the overlap (intersection)",
+    "native:dissolve": "merge into one shape (dissolve)",
+    "native:multiparttosingleparts": "split into separate pieces",
+    "native:extractbylocation": "keep pieces that touch (select by location)",
+    "native:mergevectorlayers": "combine layers",
+}
+
+
+def proposal_outline(ws, pid: str) -> dict:
+    """The steps of a proposal's script in plain words, for people who do not read
+    Python: {"headline": str, "steps": [{"n", "text", "alg"}]}."""
+    b = Builder(ws)
+    b.result(pid)
+    headline, steps = "", []
+    for st in b.steps:
+        if not st.alg:
+            text = st.comment.removeprefix("## ")
+            if not headline:
+                headline = text.split(": ", 1)[-1]
+            continue
+        text = re.sub(r"^[\s….]*(\d+\.\s*)?", "", st.comment).rstrip(" …") or \
+            ALG_WORDS.get(st.alg, st.alg)
+        if st.alg == "native:buffer" and not st.comment:
+            d = st.params.get("DISTANCE")
+            text = (f"shrink back by {-d:g} m" if isinstance(d, (int, float)) and d < 0
+                    else f"buffer by {d:g} m" if isinstance(d, (int, float)) else "buffer")
+        elif st.alg == "native:extractbyexpression" and not text.lower().startswith(
+                ("select", "keep", "drop", "land rule")):
+            text = f"select {text}"
+        text = text[0].upper() + text[1:]
+        steps.append({"n": len(steps) + 1, "text": text, "alg": st.alg})
+    return {"headline": headline, "steps": steps}
+
+
 def proposal_script(ws, pids: list[str], inputs_path: str) -> str:
     b = Builder(ws)
     res = []
@@ -745,4 +784,5 @@ def check_proposal_script(ws, pid: str, workdir: str) -> dict:
             else max(ga, wa))
     return {"proposal_id": pid, "script_ha": round(ga / 1e4, 4), "hcd_ha": round(wa / 1e4, 4),
             "difference_m2": round(diff, 1), "n_steps": len(calls),
-            "matches": diff <= max(2.0, 0.005 * wa), "inputs": inputs, "script": text}
+            "matches": diff <= max(2.0, 0.005 * wa), "inputs": inputs, "script": text,
+            "outline": proposal_outline(ws, pid)}

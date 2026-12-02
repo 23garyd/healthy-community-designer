@@ -13,7 +13,8 @@ search run:
     hcd.ask("Expand Skiddy Park by 20 m")
     hcd.answer("the north section")       # if it asked a question
     hcd.apply("A1")                       # you apply — Claude cannot
-    hcd.reject("A2")
+    hcd.reject("A2")                      # a rejected revision brings its original back
+    hcd.undo("A1")                        # an applied proposal goes back to pending
     hcd.apply("A3")                       # a search-settings proposal: the search re-runs
     print(hcd.script("A1"))               # A1 as a QGIS Processing script (decision 0015)
     hcd.run_script("A1")                  # … run it; adds the layer "HCD script · A1 …"
@@ -340,12 +341,63 @@ class AssistantSession:
         """Write the inputs, build the script and check it against HCD's geometry."""
         return self.ws.check_script(pid, os.path.join(runs_dir(), "scripts"))
 
-    def run_script(self, pid_or_text: str):
-        """Run a proposal's script (or a script's text) with QGIS Processing, here."""
-        text = self.script(pid_or_text) if pid_or_text in self.ws.proposals else pid_or_text
-        g = {"__name__": "__hcd_script__"}
+    def run_script(self, pid_or_text: str, pid: str | None = None) -> dict:
+        """Run a proposal's script (or a script's text, for proposal ``pid``) with QGIS
+        Processing, here. Its layer goes into the group **HCD scripts** (replacing an
+        earlier run of the same script) and is compared with HCD's own shape.
+        → {"layer", "script_ha", "hcd_ha", "difference_m2", "matches"}"""
+        if pid_or_text in self.ws.proposals:
+            pid, text = pid_or_text, self.script(pid_or_text)
+        else:
+            text = pid_or_text
+        prefix = f"HCD script · {pid} " if pid else "HCD script · "
+        proj = QgsProject.instance()
+        before = set(proj.mapLayers())
+        g = {"__name__": "__hcd_script__", "print": lambda *a, **k: None}
         exec(compile(text, "HCD script", "exec"), g)  # noqa: S102 — HCD's own template
-        return g
+        new = [lyr for lid, lyr in proj.mapLayers().items()
+               if lid not in before and lyr.name().startswith(prefix.rstrip())]
+        out = {"layer": new[0] if new else None}
+        if not new:
+            return out
+        root = proj.layerTreeRoot()
+        group = root.findGroup(SCRIPT_GROUP) or root.insertGroup(0, SCRIPT_GROUP)
+        for lyr in new:
+            for old in proj.mapLayersByName(lyr.name()):      # an earlier run: replace it
+                if old.id() != lyr.id():
+                    proj.removeMapLayer(old.id())
+            node = root.findLayer(lyr.id())
+            if node is not None:
+                clone = node.clone()
+                group.insertChildNode(0, clone)
+                node.parent().removeChildNode(node)
+            lyr.setRenderer(_script_renderer())
+            lyr.triggerRepaint()
+        if pid and pid in self.ws.proposals:
+            out.update(_compare(new[0], self.ws.proposals[pid].geometry))
+        return out
+
+    def undo(self, *ids: str, on_settings_done=None) -> list[str]:
+        """Undo applied proposals: each goes back to pending and what it replaced comes
+        back. A search-settings proposal is undone by re-running the search with the
+        settings from before it (``on_settings_done(ok, msg)`` when that finishes)."""
+        props = self.ws.proposals
+        settings = [i for i in ids if i in props and props[i].action == "search_settings"
+                    and props[i].status == "applied"]
+        rest = [i for i in ids if i not in settings]
+        done = self.agent.undo(rest) if rest else []
+        self._refresh_layers()
+        if done:
+            self._say(f"Undid {', '.join(done)} · " + self.status_line())
+        if settings:
+            sid = settings[0]
+            back = props[sid].params["before"]
+            undo = self.ws.propose_settings(back, rationale=f"Undo {sid}: back to the "
+                                                            "settings before it")
+            undo.name = f"Undo {sid}: " + undo.name.removeprefix("Search settings: ")
+            self.apply_settings(undo.proposal_id, on_done=on_settings_done)
+            done.append(sid)
+        return done
 
     def reject(self, *ids: str):
         self.agent.confirm([], list(ids))
@@ -503,6 +555,35 @@ class AssistantSession:
     def _refresh_layers(self) -> None:
         self._fill(self.pending_layer, self.ws.design_layer(("pending",)))
         self._fill(self.design_layer, self.ws.design_layer(("applied",)))
+
+
+SCRIPT_GROUP = "HCD scripts"
+
+
+def _script_renderer():
+    """Script results: a dashed magenta outline, so they read against HCD's own layers."""
+    from qgis.core import QgsSingleSymbolRenderer
+
+    return QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
+        {"color": "255,0,255,40", "outline_color": "#d500f9", "outline_width": "0.8",
+         "outline_style": "dash"}))
+
+
+def _compare(layer: QgsVectorLayer, want) -> dict:
+    """Compare a script's output layer with HCD's geometry (both in the study CRS)."""
+    import shapely
+
+    geoms = [f.geometry() for f in layer.getFeatures() if not f.geometry().isEmpty()]
+    got = None
+    if geoms:
+        u = QgsGeometry.unaryUnion(geoms)
+        got = shapely.from_wkb(bytes(u.asWkb()))
+    ga = 0.0 if got is None else got.area
+    wa = 0.0 if want is None else want.area
+    diff = (got.symmetric_difference(want).area if got is not None and want is not None
+            else max(ga, wa))
+    return {"script_ha": round(ga / 1e4, 4), "hcd_ha": round(wa / 1e4, 4),
+            "difference_m2": round(diff, 1), "matches": diff <= max(2.0, 0.005 * wa)}
 
 
 class _Detached:

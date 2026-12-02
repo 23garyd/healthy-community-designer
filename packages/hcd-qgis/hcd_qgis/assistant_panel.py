@@ -37,6 +37,7 @@ from qgis.PyQt.QtWidgets import (
     QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -88,7 +89,8 @@ def settings_label(p) -> str:
     for k, v in p.params.get("changes", {}).items():
         word, unit = SETTING_WORDS.get(k, (k, ""))
         bits.append(f"{word} {before.get(k, 0):g} → {v:g}{unit}")
-    return "Settings: " + ", ".join(bits)
+    head = p.name.split(":")[0] if p.name.startswith("Undo ") else "Settings"
+    return f"{head}: " + ", ".join(bits)
 STATUS_STYLE = {"pending": "#e65100", "applied": "#2e7d32", "withdrawn": "#999",
                 "superseded": "#999"}
 
@@ -136,6 +138,52 @@ def md_to_html(text: str) -> str:
             para.append(line.strip())
     flush()
     return "".join(out)
+
+
+def proposal_detail(p, props) -> str:
+    """One proposal in words, for the box under the list."""
+    e = html.escape
+    st_col = STATUS_STYLE.get(p.status, "#888")
+    head = (f"<b>{e(p.proposal_id)}</b> · <span style='color:{st_col}'>{e(p.status)}</span>"
+            f" · {e(settings_label(p) if p.action == 'search_settings' else p.name)}")
+    lines = [head]
+    if p.action == "search_settings":
+        pv = p.preview or {}
+        b, a = pv.get("before") or {}, pv.get("after") or pv.get("result") or {}
+        if a:
+            lines.append(f"Candidate zones: <b>{b.get('n_valid_zones', '?')} → "
+                         f"{a.get('n_valid_zones', '?')}</b> valid, "
+                         f"<b>{b.get('valid_zone_ha', '?')} → {a.get('valid_zone_ha', '?')} "
+                         "ha</b>.")
+        if p.status == "pending":
+            lines.append("Applying re-runs the zone search with these settings (zone ids "
+                         "change). <b>Undo</b> puts the earlier settings back.")
+        elif p.status == "applied":
+            lines.append("In force. <b>Undo</b> re-runs the search with the settings from "
+                         "before.")
+        return "<br>".join(lines)
+    lines.append(f"Adds <b>{p.area_ha:.3f} ha</b>. "
+                 + ("Passes every check." if p.valid else
+                    "<span style='color:#c62828'>Fails: " + e("; ".join(p.issues)) + "</span>"))
+    if p.revises:
+        orig = props.get(p.revises)
+        lines.append(f"Revises <b>{e(p.revises)}</b>"
+                     + (f" ({e(orig.status)})" if orig is not None else "")
+                     + ": applying it replaces " + e(p.revises)
+                     + "; rejecting it brings " + e(p.revises) + " back.")
+    kids = [q.proposal_id for q in props.values() if q.revises == p.proposal_id
+            and q.status in ("pending", "applied")]
+    if kids:
+        lines.append(f"Revised by <b>{e(', '.join(kids))}</b>.")
+    if p.status == "superseded" and p.superseded_by:
+        lines.append(f"Set aside for {e(p.superseded_by)}.")
+    n_priv = sum(not x.get("public") for x in p.parcels)
+    if p.parcels:
+        lines.append(f"Uses {len(p.parcels)} parcel(s)"
+                     + (f", {n_priv} privately owned (acquirable)" if n_priv else "") + ".")
+    if p.rationale:
+        lines.append(f"<i>{e(p.rationale)}</i>")
+    return "<br>".join(lines)
 
 
 class QuickReply(QLabel):
@@ -212,14 +260,16 @@ class AssistantPanel(QWidget):
         v.addWidget(self.key_box)
 
         # --- status
-        self.status_lbl = self._small("", "#444")
+        self.status_lbl = self._small("", "palette(text)")
         v.addWidget(self.status_lbl)
 
         # --- conversation
         self.chat = QTextBrowser()
         self.chat.setOpenLinks(False)
         self.chat.setMinimumHeight(230)
-        self.chat.setStyleSheet("QTextBrowser{background:#fbfbfb; border:1px solid #ddd}")
+        # explicit colours: QGIS's dark theme would otherwise draw light text on white
+        self.chat.setStyleSheet("QTextBrowser{background:#fbfbfb; color:#1f1f1f; "
+                                "border:1px solid #ddd}")
         v.addWidget(self.chat, 2)
 
         # --- quick replies: example prompts, or the options of Claude's question
@@ -265,9 +315,10 @@ class AssistantPanel(QWidget):
         # --- proposals
         g = QGroupBox("Proposals")
         gv = QVBoxLayout(g)
-        gv.addWidget(self._small("Tick proposals, then Apply. Applied ones go into the "
-                                 "<b>HCD design</b> layer; your study data is never "
-                                 "edited.", "#185fa5"))
+        gv.addWidget(self._small("Tick proposals, then <b>Apply</b>. Applied ones go into "
+                                 "the <b>HCD design</b> layer; your study data is never "
+                                 "edited. Click a row to see it on the map; double-click it "
+                                 "for its QGIS script.", "#5c9bd6"))
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["", "ID", "What", "ha", "Checks"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -284,25 +335,47 @@ class AssistantPanel(QWidget):
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.itemSelectionChanged.connect(self._zoom_to_selected)
         self.table.itemSelectionChanged.connect(self._update_buttons)
+        self.table.itemSelectionChanged.connect(self._show_detail)
+        self.table.cellDoubleClicked.connect(lambda *_: self._show_script())
         gv.addWidget(self.table)
+        # what the selected proposal is, in words (revision links, settings before/after)
+        self.detail = QLabel("")
+        self.detail.setWordWrap(True)
+        self.detail.setTextFormat(Qt.TextFormat.RichText)
+        self.detail.setStyleSheet("QLabel{font-size:11px; padding:4px 6px; "
+                                  "border:1px solid palette(mid); border-radius:3px}")
+        self.detail.setVisible(False)
+        gv.addWidget(self.detail)
         brow = QHBoxLayout()
-        self.apply_btn = QPushButton("Apply ticked")
+        self.apply_btn = QPushButton("Apply")
+        self.apply_btn.setToolTip("Apply the ticked proposals")
         self.apply_btn.clicked.connect(self._apply_checked)
-        self.reject_btn = QPushButton("Reject ticked")
+        self.reject_btn = QPushButton("Reject")
+        self.reject_btn.setToolTip("Reject the ticked proposals (or a selected one that "
+                                   "fails the checks)")
         self.reject_btn.clicked.connect(self._reject_checked)
+        self.undo_btn = QPushButton("Undo")
+        self.undo_btn.setToolTip("Undo the selected applied proposal: it goes back to "
+                                 "pending, and anything it replaced comes back")
+        self.undo_btn.clicked.connect(self._undo_selected)
         self.script_btn = QPushButton("Script…")
-        self.script_btn.setToolTip("Show the selected proposal as a QGIS Processing script: "
-                                   "every step, ready to copy, save or run")
+        self.script_btn.setToolTip("Show a proposal as a QGIS Processing script: the steps in "
+                                   "plain words, and the code to run, copy or save")
         self.script_btn.clicked.connect(self._show_script)
-        self.show_done = QCheckBox("Show applied and withdrawn")
+        self.show_done = QCheckBox("Show all")
+        self.show_done.setToolTip("Also list applied, rejected and replaced proposals")
         self.show_done.setChecked(True)
         self.show_done.toggled.connect(self._fill_table)
         brow.addWidget(self.apply_btn)
         brow.addWidget(self.reject_btn)
+        brow.addWidget(self.undo_btn)
         brow.addStretch(1)
-        brow.addWidget(self.script_btn)
         gv.addLayout(brow)
-        gv.addWidget(self.show_done)
+        brow2 = QHBoxLayout()
+        brow2.addWidget(self.show_done)
+        brow2.addStretch(1)
+        brow2.addWidget(self.script_btn)
+        gv.addLayout(brow2)
         v.addWidget(g, 1)
 
         # --- footer
@@ -445,7 +518,7 @@ class AssistantPanel(QWidget):
         if r.plan:
             ids = ", ".join(r.plan["proposal_ids"])
             self._note(f"<b>Plan ready:</b> {html.escape(ids)} are ticked below. "
-                       "Review them, then press <b>Apply ticked</b>.", "#2e7d32")
+                       "Review them, then press <b>Apply</b>.", "#2e7d32")
         if r.stop_reason == "max_tool_rounds":
             self._note("Claude stopped after many steps. Say “continue” to let it finish.",
                        "#c77700")
@@ -453,7 +526,8 @@ class AssistantPanel(QWidget):
             self._set_quick(r.question.get("options") or ())
         else:
             self._set_quick(())
-        self._fill_table(plan_ids=(r.plan or {}).get("proposal_ids", r.new_proposals))
+        ids = (r.plan or {}).get("proposal_ids", r.new_proposals)
+        self._fill_table(plan_ids=ids, focus=(r.new_proposals or ids or [None])[-1])
         self._refresh_status()
         self._update_buttons()
         if not r.question:
@@ -476,6 +550,9 @@ class AssistantPanel(QWidget):
     def _on_event(self, kind: str, data) -> None:  # GUI thread (queued from the worker)
         if kind == "tool_start" and self.session is not None and self.session.busy:
             self.progress_lbl.setText(TOOL_LABELS.get(data.get("name"), "Working") + "…")
+            # the tool itself runs on this thread next and may take a moment (a settings
+            # dry run): paint the label now, or it would only show afterwards
+            self.progress_row.repaint()
         elif (kind == "request" and self.session is not None and self.session.busy
               and data.get("n", 1) > 1):
             self.progress_lbl.setText("Thinking…")
@@ -487,10 +564,14 @@ class AssistantPanel(QWidget):
                    "applied are still in the HCD design layer.")
 
     # ------------------------------------------------------------- proposals
-    def _fill_table(self, *_, plan_ids=None) -> None:
+    def _fill_table(self, *_, plan_ids=None, focus=None) -> None:
+        """``focus``: a proposal id to select afterwards (else the selection is kept)."""
         if self.session is None:
             self.table.setRowCount(0)
+            self._show_detail()
             return
+        if focus is None:
+            focus = self._selected_pid()
         keep = set(self._checked_ids()) if plan_ids is None else set(plan_ids)
         props = [p for p in self.session.ws.proposals.values()
                  if p.status == "pending" or self.show_done.isChecked()]
@@ -522,8 +603,11 @@ class AssistantPanel(QWidget):
                 what = p.name
             else:
                 what = f"{label}: {p.name}"
+            if p.revises:
+                what = f"↳ {p.revises}: {what}"
             if p.status != "pending":
-                what += f" ({p.status})"
+                what += f" ({p.status}" + (f" by {p.superseded_by}" if p.status == "superseded"
+                                           and p.superseded_by else "") + ")"
             wi = QTableWidgetItem(what)
             tip = [p.rationale] if p.rationale else []
             if p.revises:
@@ -555,7 +639,10 @@ class AssistantPanel(QWidget):
             ci.setForeground(_color("#2e7d32" if p.valid else "#c62828"))
             ci.setToolTip("; ".join(p.issues) or "passes every rule")
             self.table.setItem(r, 4, ci)
+        if focus is not None:
+            self._select(focus)
         self._update_buttons()
+        self._show_detail()
 
     def _checked_ids(self) -> list[str]:
         out = []
@@ -596,6 +683,64 @@ class AssistantPanel(QWidget):
         self._fill_table(plan_ids=())
         self._refresh_status()
 
+    def _select(self, pid: str) -> None:
+        for r in range(self.table.rowCount()):
+            it = self.table.item(r, 0)
+            if it is not None and it.data(Qt.ItemDataRole.UserRole) == pid:
+                self.table.blockSignals(True)
+                self.table.selectRow(r)
+                self.table.blockSignals(False)
+                self.table.scrollToItem(it)
+                return
+
+    def _script_target(self) -> str | None:
+        """The proposal Script… opens: the selected one, else the newest with land."""
+        if self.session is None:
+            return None
+        props = self.session.ws.proposals
+        pid = self._selected_pid()
+        if pid is not None:
+            return pid if props.get(pid) is not None and props[pid].geometry is not None \
+                else None
+        live = [p for p in props.values() if p.geometry is not None
+                and p.status in ("pending", "applied")]
+        return live[-1].proposal_id if live else None
+
+    def _show_detail(self) -> None:
+        pid = self._selected_pid()
+        p = self.session.ws.proposals.get(pid) if (pid and self.session) else None
+        if p is None:
+            self.detail.setVisible(False)
+            return
+        self.detail.setText(proposal_detail(p, self.session.ws.proposals))
+        self.detail.setVisible(True)
+
+    def _undo_selected(self) -> None:
+        pid = self._selected_pid()
+        if pid is None or self.session is None or self.session.busy:
+            return
+        p = self.session.ws.proposals[pid]
+        if p.status != "applied":
+            return
+        if p.action == "search_settings":
+            self._busy(True, "Re-running the zone search with the earlier settings…")
+        before = {k: q.status for k, q in self.session.ws.proposals.items()}
+        try:
+            done = self.session.undo(pid, on_settings_done=self._settings_done)
+        except Exception as e:  # noqa: BLE001
+            self._busy(False)
+            _log(traceback.format_exc(), Qgis.MessageLevel.Critical)
+            self._note(f"Could not undo {pid}: {html.escape(str(e))}", "#c62828")
+            return
+        if p.action != "search_settings":
+            back = [k for k, q in self.session.ws.proposals.items()
+                    if before.get(k) == "superseded" and q.status == "applied"]
+            self._note(f"You undid {', '.join(done)}: it is pending again"
+                       + (f", and {', '.join(back)} is back on the map" if back else "")
+                       + ".", "#c77700")
+            self._fill_table(plan_ids=(), focus=pid)
+            self._refresh_status()
+
     def _selected_pid(self) -> str | None:
         rows = sorted({i.row() for i in self.table.selectedItems()})
         if not rows or self.session is None:
@@ -604,9 +749,9 @@ class AssistantPanel(QWidget):
         return it.data(Qt.ItemDataRole.UserRole) if it is not None else None
 
     def _show_script(self) -> None:
-        pid = self._selected_pid()
+        pid = self._script_target()
         if pid is None:
-            self._note("Select a proposal in the list first.", "#c77700")
+            self._note("No proposal with land to show as a script yet.", "#c77700")
             return
         p = self.session.ws.proposals.get(pid)
         if p is None or p.geometry is None:
@@ -623,16 +768,22 @@ class AssistantPanel(QWidget):
             return
         finally:
             QApplication.restoreOverrideCursor()
-        self._script_dialog = ScriptDialog(self, pid, check)
+        self._script_dialog = ScriptDialog(self, pid, check, p)
         self._script_dialog.show()
 
     def _reject_checked(self) -> None:
         ids = self._checked_ids() or self._selected_failing()
         if not ids or self.session is None or self.session.busy:
             return
+        props = self.session.ws.proposals
+        before = {k: q.status for k, q in props.items()}
         self.session.reject(*ids)
-        self._note(f"You rejected {', '.join(ids)}.", "#c77700")
-        self._fill_table(plan_ids=())
+        back = [k for k, q in props.items()
+                if before[k] == "superseded" and q.status == "pending"]
+        self._note(f"You rejected {', '.join(ids)}."
+                   + (f" {', '.join(back)}, which it would have replaced, is pending again."
+                      if back else ""), "#c77700")
+        self._fill_table(plan_ids=(), focus=(back or [None])[0])
         self._refresh_status()
 
     def _selected_failing(self) -> list[str]:
@@ -719,7 +870,10 @@ class AssistantPanel(QWidget):
         self.reject_btn.setEnabled(any_pending and not busy)
         pid = self._selected_pid() if ready else None
         sel = self.session.ws.proposals.get(pid) if pid else None
-        self.script_btn.setEnabled(sel is not None and sel.geometry is not None and not busy)
+        target = self._script_target() if ready else None
+        self.script_btn.setEnabled(target is not None and not busy)
+        self.script_btn.setText(f"Script ({target})…" if target else "Script…")
+        self.undo_btn.setEnabled(sel is not None and sel.status == "applied" and not busy)
         self.save_btn.setEnabled(ready and not busy)
         self.new_btn.setEnabled(ready or self.dock.ctx is not None)
         for b in self.quick.findChildren(QuickReply):
@@ -791,37 +945,78 @@ class AssistantPanel(QWidget):
 
 
 class ScriptDialog(QDialog):
-    """A proposal as a QGIS Processing script (decision 0015): read it, copy it, save it,
-    or run it here. Running it adds the layer "HCD script · …" beside HCD's own result,
-    so the two can be compared on the map."""
+    """A proposal as a QGIS Processing script (decisions 0015, 0016). Two tabs: the steps
+    in plain words, and the Python. **Run in QGIS** adds the result to the group
+    *HCD scripts* and says whether QGIS drew the same shape as HCD; **Save as…** writes
+    the script with a copy of its input data beside it, so it also runs on its own."""
 
-    def __init__(self, panel, pid: str, check: dict):
+    def __init__(self, panel, pid: str, check: dict, proposal=None):
         super().__init__(panel)
         self.panel, self.pid, self.text = panel, pid, check["script"]
-        self.setWindowTitle(f"QGIS script for {pid}")
-        self.resize(760, 640)
+        self.inputs = check["inputs"]
+        name = proposal.name if proposal is not None else ""
+        self.setWindowTitle(f"QGIS script · {pid} {name}".strip())
+        self.resize(780, 660)
         v = QVBoxLayout(self)
+        outline = check.get("outline") or {}
+        head = QLabel(
+            f"<b>{html.escape(pid)} · {html.escape(name)}</b> "
+            f"({check['hcd_ha']:.3f} ha)<br>{html.escape(outline.get('headline', ''))}")
+        head.setWordWrap(True)
+        head.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(head)
         ok = check["matches"]
-        msg = (f"<b style='color:#2e7d32'>✓ Checked:</b> run outside QGIS, these "
-               f"{check['n_steps']} Processing steps give {check['script_ha']:.3f} ha, the "
-               f"same shape HCD drew ({check['difference_m2']:.1f} m² apart)." if ok else
-               f"<b style='color:#c62828'>Check failed:</b> the steps give "
-               f"{check['script_ha']:.3f} ha but HCD drew {check['hcd_ha']:.3f} ha "
-               f"({check['difference_m2']:.0f} m² apart). Please report this.")
-        top = QLabel(msg + "<br><span style='color:#666'>Inputs: <code>"
-                     f"{html.escape(check['inputs'])}</code></span>")
-        top.setWordWrap(True)
-        top.setTextFormat(Qt.TextFormat.RichText)
-        v.addWidget(top)
+        chk = QLabel(
+            f"<span style='color:#2e7d32'><b>✓ Checked</b></span> — these "
+            f"{check['n_steps']} standard Processing steps redraw exactly what HCD drew "
+            f"({check['difference_m2']:.1f} m² apart)." if ok else
+            f"<span style='color:#c62828'><b>Check failed</b></span> — the steps give "
+            f"{check['script_ha']:.3f} ha but HCD drew {check['hcd_ha']:.3f} ha "
+            f"({check['difference_m2']:.0f} m² apart). Please report this.")
+        chk.setWordWrap(True)
+        chk.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(chk)
+
+        tabs = QTabWidget()
+        steps = QTextBrowser()
+        rows = "".join(
+            f"<tr><td style='color:#888; padding-right:6px' valign='top'>{st['n']}.</td>"
+            f"<td>{html.escape(st['text'])} <span style='color:#888'>· "
+            f"<code>{html.escape(st['alg'])}</code></span></td></tr>"
+            for st in outline.get("steps", []))
+        steps.setHtml(f"<table cellspacing='0' cellpadding='2'>{rows}</table>")
+        tabs.addTab(steps, f"Steps ({len(outline.get('steps', []))})")
         self.view = QPlainTextEdit(self.text)
         self.view.setReadOnly(True)
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        f = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        self.view.setFont(f)
-        v.addWidget(self.view, 1)
+        self.view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        tabs.addTab(self.view, "Python script")
+        v.addWidget(tabs, 1)
+
+        how = QLabel(
+            "<b>Run in QGIS</b> runs these steps with QGIS's own Processing tools and adds the "
+            "result (dashed magenta) to the layer group <b>HCD scripts</b>, so you can compare "
+            "it with the proposal. <b>Save as…</b> writes the script and a copy of its input "
+            "data side by side; open the .py in <i>Plugins ▸ Python Console ▸ Show Editor</i> "
+            "and press Run to redraw it without HCD.")
+        how.setWordWrap(True)
+        how.setTextFormat(Qt.TextFormat.RichText)
+        how.setStyleSheet("color:#888; font-size:11px")
+        v.addWidget(how)
+        self.result_lbl = QLabel("")
+        self.result_lbl.setWordWrap(True)
+        self.result_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.result_lbl.setVisible(False)
+        v.addWidget(self.result_lbl)
+
         row = QHBoxLayout()
-        for label, slot in (("Copy", self._copy), ("Save as…", self._save),
-                            ("Run in QGIS", self._run)):
+        self.run_btn = QPushButton("Run in QGIS")
+        self.run_btn.setDefault(True)
+        self.run_btn.setStyleSheet("QPushButton{background:#2e7d32; color:white; "
+                                   "font-weight:bold; padding:4px 12px}")
+        self.run_btn.clicked.connect(self._run)
+        row.addWidget(self.run_btn)
+        for label, slot in (("Save as…", self._save), ("Copy", self._copy)):
             b = QPushButton(label)
             b.clicked.connect(slot)
             row.addWidget(b)
@@ -831,36 +1026,78 @@ class ScriptDialog(QDialog):
         row.addWidget(close)
         v.addLayout(row)
 
+    def _say(self, html_text: str) -> None:
+        self.result_lbl.setText(html_text)
+        self.result_lbl.setVisible(True)
+
     def _copy(self) -> None:
         QApplication.clipboard().setText(self.text)
-        self.panel._note(f"Copied the script for {self.pid}.")
+        self._say("Copied the script to the clipboard. It reads its input data from "
+                  f"<code>{html.escape(self.inputs)}</code>.")
 
     def _save(self) -> None:
         import os
+        import shutil
 
         from .qgis_io import runs_dir
 
         path, _ = QFileDialog.getSaveFileName(
             self, "Save script", os.path.join(runs_dir(), f"hcd_{self.pid}.py"),
             "Python (*.py)")
-        if path:
+        if not path:
+            return
+        if not path.endswith(".py"):
+            path += ".py"
+        try:
+            inputs = path[:-3] + "_inputs.gpkg"
+            shutil.copyfile(self.inputs, inputs)
+            text = self.text.replace(f"INPUTS = {self.inputs!r}", f"INPUTS = {inputs!r}")
             with open(path, "w") as f:
-                f.write(self.text)
-            self.panel._note(f"Saved <code>{html.escape(path)}</code>.")
+                f.write(text)
+        except OSError as e:
+            self._say(f"<span style='color:#c62828'>Could not save: {html.escape(str(e))}"
+                      "</span>")
+            return
+        self._say(f"Saved <code>{html.escape(path)}</code> and its data "
+                  f"<code>{html.escape(os.path.basename(inputs))}</code> beside it.")
+        self.panel._note(f"Saved the script for {self.pid}: <code>{html.escape(path)}</code>.")
 
     def _run(self) -> None:
         try:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-            self.panel.session.run_script(self.text)
-        except Exception:  # noqa: BLE001
+            out = self.panel.session.run_script(self.text, pid=self.pid)
+        except Exception as e:  # noqa: BLE001
             _log(traceback.format_exc(), Qgis.MessageLevel.Critical)
-            self.panel._note("The script failed in QGIS (see Log Messages ▸ HCD assistant).",
-                             "#c62828")
+            self._say("<span style='color:#c62828'><b>The script failed in QGIS:</b> "
+                      f"{html.escape(type(e).__name__ + ': ' + str(e))[:400]}</span><br>"
+                      "Full trace: View ▸ Panels ▸ Log Messages ▸ HCD assistant.")
             return
         finally:
             QApplication.restoreOverrideCursor()
-        self.panel._note(f"Ran the script for {self.pid} with QGIS Processing: see the layer "
-                         f"<b>HCD script · {self.pid}</b>.", "#2e7d32")
+        lyr = out.get("layer")
+        if lyr is None:
+            self._say("<span style='color:#c62828'>The script ran but added no layer.</span>")
+            return
+        try:
+            canvas = self.panel.dock.iface.mapCanvas()
+            ext = lyr.extent()
+            ext.grow(max(ext.width(), ext.height()) * 0.6 + 20)
+            canvas.setExtent(ext)
+            canvas.refresh()
+        except Exception as e:  # noqa: BLE001 — zooming is a convenience
+            _log(f"zoom failed: {e!r}", Qgis.MessageLevel.Warning)
+        if "matches" not in out:
+            msg = f"Ran: see the layer <b>{html.escape(lyr.name())}</b>."
+        elif out["matches"]:
+            msg = (f"<span style='color:#2e7d32'><b>✓ QGIS drew {out['script_ha']:.3f} ha</b>"
+                   f"</span>, the same shape as HCD's proposal ({out['difference_m2']:.1f} m² "
+                   f"apart). Layer: <b>{html.escape(lyr.name())}</b> in <i>HCD scripts</i>.")
+        else:
+            msg = (f"<span style='color:#c62828'><b>QGIS drew {out['script_ha']:.3f} ha, HCD "
+                   f"{out['hcd_ha']:.3f} ha</b> ({out['difference_m2']:.0f} m² apart).</span> "
+                   "Please report this.")
+        self._say(msg)
+        self.panel._note(f"Ran the script for {self.pid} in QGIS: " + msg)
 
 
 def _color(hexstr: str):

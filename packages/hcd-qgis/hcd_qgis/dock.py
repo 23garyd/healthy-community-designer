@@ -35,6 +35,7 @@ from qgis.gui import QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QPoint, QRect, Qt
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCheckBox,
     QComboBox,
     QDockWidget,
@@ -92,6 +93,10 @@ PAGES = (
     ("review", "Results, edits and export", "_page_review", None, None, None),
     ("assist", "Design with AI", "_page_assist", "_ready_assist", None, "_enter_assist"),
 )
+
+
+#: features held back from the v0.1 interface (decision 0016); HCD_DEV_FEATURES=1 shows them
+DEV_FEATURES = os.environ.get("HCD_DEV_FEATURES") == "1"
 
 
 class NoWheelSpinBox(QDoubleSpinBox):
@@ -424,7 +429,10 @@ class HcdDock(QDockWidget):
         f4.addRow("Minimum width", self.min_w)
         f4.addRow("Building setback", self.setback)
         f4.addRow("Road setback", self.road_setback)
-        f4.addRow("Merge small zones within", self.absorb_gap)
+        if DEV_FEATURES:   # held back in v0.1: it had no effect on real data (0016)
+            f4.addRow("Merge small zones within", self.absorb_gap)
+        else:
+            self.absorb_gap.setVisible(False)
         f4.addRow("Edge smoothing", self.smooth)
         f4.addRow("Minimum compactness", self.compact)
         v.addWidget(g4)
@@ -549,7 +557,13 @@ class HcdDock(QDockWidget):
         return self.assist
 
     def _ready_assist(self):
-        return True if self.ctx is not None else "Load a city first."
+        if self.ctx is None:
+            return "Load a city first."
+        if not self.ctx.is_community and not DEV_FEATURES:
+            # held back in v0.1 (decision 0016): city-wide dry runs take ~30 s and stall QGIS
+            return ("Design with AI works on a community. Go back to step 2 (Study area), "
+                    "choose “A community”, and search again.")
+        return True
 
     def _enter_assist(self) -> None:
         self.assist.on_enter()
@@ -1177,8 +1191,9 @@ class HcdDock(QDockWidget):
         suit = html.escape(st.suitability_layer or "—")
         rules = (f"≥ {st.min_zone_ha:g} ha, ≥ {st.min_width_m:g} m wide, "
                  f"{st.building_setback_m:g} m from buildings, {st.road_setback_m:g} m from "
-                 f"the street, compactness ≥ {st.min_compactness:g}; small zones merged "
-                 + (f"within {st.absorb_gap_m:g} m" if st.absorb_gap_m > 0 else "— off"))
+                 f"the street, compactness ≥ {st.min_compactness:g}"
+                 + (f"; small zones merged within {st.absorb_gap_m:g} m"
+                    if st.absorb_gap_m > 0 else ""))
         rows = [("Study area", where),
                 ("Suitability", f"{suit} ≥ {st.threshold:.2f}"),
                 ("Land", f"{n_d} zoning district{'s' if n_d != 1 else ''}; "
@@ -1422,6 +1437,19 @@ class HcdDock(QDockWidget):
         self._task.progressChanged.connect(self._on_progress)
         self.wizard.busy = True
         self._refresh()
+        if self.ctx.is_community:
+            # A community searches in about a second, so it runs here on the GUI thread.
+            # pyproj is not safe on QGIS's pooled task threads (decision 0015: it crashed
+            # the assistant there); only the whole city still searches in the background.
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                QApplication.processEvents()          # show the progress bar first
+                ok = self._task.run()
+            finally:
+                QApplication.restoreOverrideCursor()
+            task, self._task.on_done = self._task, None
+            self._done(task, ok)
+            return
         QgsApplication.taskManager().addTask(self._task)
 
     def _finish_run(self, ok: bool) -> None:
