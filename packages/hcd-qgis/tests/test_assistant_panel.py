@@ -225,9 +225,12 @@ def test_api_error_is_shown_and_panel_recovers(dock, panel):
     assert panel.send_btn.isEnabled() and not dock.wizard.busy
 
 
-def test_script_dialog_and_real_processing_agree(dock, panel):
-    """Decision 0015: the script for a proposal, run with QGIS's own Processing, draws
-    the same land as HCD."""
+def test_script_dialog_and_real_processing_agree(dock, panel, tmp_path, monkeypatch):
+    """Decisions 0015/0016: the script for a proposal, run with QGIS's own Processing,
+    draws the same land as HCD; the dialog says so; the layer goes into *HCD scripts*;
+    a saved script runs on its own with the copy of its inputs."""
+    from qgis.PyQt.QtWidgets import QFileDialog, QLabel
+
     CLIENT.turns = [
         [_use("t1", "propose_park_expansion", {"park_id": "P02", "distance_m": 20})],
         [_use("t2", "revise_proposal", {"proposal_id": "A1", "distance_m": 15})],
@@ -240,23 +243,68 @@ def test_script_dialog_and_real_processing_agree(dock, panel):
         if ws.proposals[pid].geometry is None:
             pytest.skip("P02 cannot grow on this sample")
     assert ws.proposals["A2"].revises == "A1"
-    panel.show_done.setChecked(True)
-    row = next(r for r in range(panel.table.rowCount())
-               if panel.table.item(r, 1).text() == "A2")
-    panel.table.selectRow(row)
-    assert panel.script_btn.isEnabled()
+    # the newest proposal is selected, so Script… works without clicking a row
+    assert panel._selected_pid() == "A2" and panel.script_btn.isEnabled()
+    assert "Revises <b>A1</b>" in panel.detail.text()
     panel._show_script()
     dlg = panel._script_dialog
-    assert "native:buffer" in dlg.text and "Checked" in dlg.findChildren(
-        type(panel.status_lbl))[0].text()
+    labels = " ".join(lbl.text() for lbl in dlg.findChildren(QLabel))
+    assert "native:buffer" in dlg.text and "Checked" in labels
     dlg._run()
+    assert "✓ QGIS drew" in dlg.result_lbl.text(), dlg.result_lbl.text()
     names = [lyr for lyr in QgsProject.instance().mapLayers().values()
              if lyr.name().startswith("HCD script · A2")]
-    assert names, "the script added no layer"
+    assert len(names) == 1, "the script added no layer"
+    root = QgsProject.instance().layerTreeRoot()
+    assert root.findGroup("HCD scripts").findLayer(names[0].id()) is not None
     got = sum(f.geometry().area() for f in names[0].getFeatures())
     want = ws.proposals["A2"].geometry.area
     assert abs(got - want) <= max(2.0, 0.005 * want), (got, want)
+    dlg._run()                                   # again: replaces, never duplicates
+    assert len([lyr for lyr in QgsProject.instance().mapLayers().values()
+                if lyr.name().startswith("HCD script · A2")]) == 1
+    # Save as… writes the script and a copy of its inputs; the saved file runs alone
+    out = str(tmp_path / "a2.py")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (out, ""))
+    dlg._save()
+    saved = (tmp_path / "a2.py").read_text()
+    assert str(tmp_path / "a2_inputs.gpkg") in saved and (tmp_path / "a2_inputs.gpkg").exists()
+    n = len(QgsProject.instance().mapLayers())
+    exec(compile(saved, "a2.py", "exec"), {"__name__": "__main__", "print": lambda *a: None})  # noqa: S102
+    assert len(QgsProject.instance().mapLayers()) == n + 1
     dlg.accept()
+
+
+def test_undo_and_reject_a_revision(dock, panel):
+    """Decision 0016: Undo puts an applied proposal back to pending; rejecting a revision
+    brings back the proposal it replaced."""
+    CLIENT.turns = [
+        [_use("t1", "propose_park_expansion", {"park_id": "P02", "distance_m": 20})],
+        [_text("A1 is ready.")],
+    ]
+    panel.send("Expand Spirit of Jubilee Park by 20 m")
+    _wait(panel)
+    ws = panel.session.ws
+    if ws.proposals["A1"].geometry is None:
+        pytest.skip("P02 cannot grow on this sample")
+    panel.session.apply("A1")
+    panel._fill_table(plan_ids=(), focus="A1")
+    assert ws.proposals["A1"].status == "applied" and panel.undo_btn.isEnabled()
+    panel._undo_selected()
+    assert ws.proposals["A1"].status == "pending" and "undid A1" in panel.transcript()
+    CLIENT.turns = [
+        [_use("t2", "revise_proposal", {"proposal_id": "A1", "distance_m": 15})],
+        [_text("A2 revises A1.")],
+    ]
+    panel.send("Make it 15 m")
+    _wait(panel)
+    assert ws.proposals["A1"].status == "superseded"
+    row = next(r for r in range(panel.table.rowCount())
+               if panel.table.item(r, 1).text() == "A2")
+    panel.table.item(row, 0).setCheckState(Qt.CheckState.Checked)
+    panel._reject_checked()
+    assert ws.proposals["A1"].status == "pending"
+    assert "A1, which it would have replaced, is pending again" in panel.transcript()
 
 
 def test_settings_proposal_reruns_the_search_in_the_same_conversation(dock, panel):
@@ -286,6 +334,15 @@ def test_settings_proposal_reruns_the_search_in_the_same_conversation(dock, pane
     _wait(panel)
     sent = [b.get("text") or "" for b in CLIENT.requests[-1]["messages"][-1]["content"]]
     assert any("search settings A1" in t and "list_candidate_zones" in t for t in sent)
+    # Undo re-runs the search with the settings from before A1 (decision 0016)
+    panel._fill_table(plan_ids=(), focus="A1")
+    assert panel.undo_btn.isEnabled() and "Undo" in panel.detail.text()
+    panel._undo_selected()
+    _pump(lambda: not session.busy and dock._task is None, 300)
+    QgsApplication.processEvents()
+    assert dock.road_setback.value() == 3.0 and session.ws.params.road_setback_m == 3.0
+    assert any(q.name.startswith("Undo A1") and q.status == "applied"
+               for q in session.ws.proposals.values())
     dock.set_zone_rules({"road_setback_m": 3.0})
 
 

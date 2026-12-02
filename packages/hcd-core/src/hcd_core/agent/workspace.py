@@ -130,6 +130,10 @@ class Proposal:
     #: the search rules in force when it was built (setbacks, smoothing, districts), so its
     #: QGIS script redraws it the same way after the settings change
     rules: dict = field(default_factory=dict)
+    #: set when another proposal took this one's place, so undoing or rejecting that one
+    #: brings this one back as it was
+    superseded_by: str | None = None
+    prior_status: str | None = None
 
     @property
     def area_ha(self) -> float:
@@ -547,11 +551,45 @@ class DesignWorkspace:
             call=f"ws.merge_zones({ids!r}, gap_m={float(gap_m):g}, land_rule={land_rule!r})")
 
     def withdraw(self, pid: str) -> Proposal:
+        """Reject a pending proposal. If it had set another proposal aside (a revision
+        sets aside the pending proposal it revises), that one comes back."""
         pr = self.proposals[pid]
         if pr.status == "applied":
-            raise ValueError(f"{pid} is already applied; undo it in the map instead")
+            raise ValueError(f"{pid} is already applied; the planner can undo it")
         pr.status = "withdrawn"
+        self._restore(pid)
         return pr
+
+    def unapply(self, pid: str) -> list[str]:
+        """Called by the **person**: undo an applied proposal. It goes back to pending,
+        and anything it replaced comes back as it was. → ids brought back."""
+        pr = self.proposals[pid]
+        if pr.status != "applied":
+            raise ValueError(f"{pid} is {pr.status}, not applied")
+        if pr.action == "search_settings":
+            raise ValueError(f"{pid} changed the search settings; undo it by applying the "
+                             "previous settings")
+        pr.status = "pending"
+        pr.valid, pr.issues = self._regate(pr)
+        # only what it replaced *when applied* comes back; a pending original that a
+        # pending revision set aside stays aside while the revision is pending again
+        return self._restore(pid, only_applied=True)
+
+    def _supersede(self, q: Proposal, by: str) -> None:
+        if q.status in ("pending", "applied"):
+            q.prior_status, q.status, q.superseded_by = q.status, "superseded", by
+
+    def _restore(self, by: str, only_applied: bool = False) -> list[str]:
+        back = []
+        for q in self.proposals.values():
+            if q.status == "superseded" and q.superseded_by == by and (
+                    not only_applied or q.prior_status == "applied"):
+                q.status, q.superseded_by = q.prior_status or "pending", None
+                q.prior_status = None
+                if q.status == "pending" and q.geometry is not None:
+                    q.valid, q.issues = self._regate(q)
+                back.append(q.proposal_id)
+        return back
 
     def apply(self, ids: list[str]) -> list[str]:
         """Called by the **person**, never by the model."""
@@ -568,16 +606,14 @@ class DesignWorkspace:
             pr.status = "applied"
             done.append(pid)
             if pr.revises and pr.revises in self.proposals:
-                old = self.proposals[pr.revises]
-                if old.status in ("pending", "applied"):
-                    old.status = "superseded"
+                self._supersede(self.proposals[pr.revises], pid)
             # a merge replaces the proposals it was built from
             if pr.action == "merge_zones":
                 src = set(pr.params.get("ids", []))
                 for oid, other in self.proposals.items():
                     if oid != pid and other.status in ("pending", "applied") and (
                             oid in src or other.target in src):
-                        other.status = "superseded"
+                        self._supersede(other, pid)
         return done
 
 
@@ -667,7 +703,7 @@ class DesignWorkspace:
             notes=notes, parcels=self.parcel_rows(geom), rationale=rationale, revises=pid,
             zone_inputs=zone_inputs, call=f"ws.revise({pid!r}, {args})")
         if ok and base.status == "pending":
-            base.status = "superseded"          # the revision takes its place in the list
+            self._supersede(base, pr.proposal_id)   # the revision takes its place
         return pr
 
     @staticmethod
@@ -789,7 +825,7 @@ class DesignWorkspace:
         pr.preview = {**(pr.preview or {}), "result": self.zone_summary()}
         for q in self.proposals.values():
             if q is not pr and q.action == "search_settings" and q.status == "pending":
-                q.status = "superseded"
+                self._supersede(q, pid)
         changed = []
         for q in self.proposals.values():
             if q.status != "pending" or q.action == "search_settings" or q.geometry is None:

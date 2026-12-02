@@ -14,9 +14,10 @@ def test_defaults_match_engine_where_the_dock_does_not_override():
     from hcd_core.engine.zoning import ZoneParams
 
     p, e = DEFAULTS.zone_params(), ZoneParams()
-    for k in ("building_setback_m", "road_setback_m", "absorb_gap_m", "smooth_m",
+    for k in ("building_setback_m", "road_setback_m", "smooth_m",
               "min_width_m", "min_compactness", "acquirable_only", "public_only"):
         assert getattr(p, k) == getattr(e, k), k
+    assert p.absorb_gap_m == 0      # small-zone merge is off in the dock (decision 0016)
     assert p.min_zone_ha == 0.2 and p.target_ha is None
 
 

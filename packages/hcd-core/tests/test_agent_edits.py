@@ -227,3 +227,63 @@ def test_setback_from_a_zone_scripts_and_inputs_are_fresh(ws, tmp_path):
     r1 = _assert_matches(ws, r.proposal_id, tmp_path)
     r2 = _assert_matches(ws, r.proposal_id, tmp_path)       # again: a new inputs file
     assert r1["inputs"] != r2["inputs"]
+
+
+# ------------------------------------------------------- undo and reject (0016)
+def test_rejecting_a_revision_brings_the_original_back(ws):
+    a = ws.expand_park(_test_park(ws), 20)
+    r = ws.revise(a.proposal_id, distance_m=10)
+    assert r.valid and a.status == "superseded"
+    ws.withdraw(r.proposal_id)
+    assert a.status == "pending" and a.superseded_by is None
+
+
+def test_undo_an_applied_revision_restores_the_applied_original(ws):
+    a = ws.expand_park(_test_park(ws), 20)
+    ws.apply([a.proposal_id])
+    r = ws.revise(a.proposal_id, distance_m=10)
+    assert a.status == "applied"                 # an applied original stays until replaced
+    ws.apply([r.proposal_id])
+    assert a.status == "superseded"
+    back = ws.unapply(r.proposal_id)
+    assert back == [a.proposal_id] and a.status == "applied" and r.status == "pending"
+
+
+def test_undo_of_a_revision_of_a_pending_original_keeps_it_aside(ws):
+    a = ws.expand_park(_test_park(ws), 20)
+    r = ws.revise(a.proposal_id, distance_m=10)
+    ws.apply([r.proposal_id])
+    assert ws.unapply(r.proposal_id) == []
+    assert r.status == "pending" and a.status == "superseded"
+    ws.withdraw(r.proposal_id)                   # now rejecting it brings A back
+    assert a.status == "pending"
+
+
+def test_agent_tells_claude_about_undo_and_restore(ws):
+    a = ws.expand_park(_test_park(ws), 20)
+    agent = DesignAgent(ws, client=ScriptedClient([[_text("ok")]]))
+    agent.confirm([a.proposal_id])
+    assert agent.undo([a.proposal_id]) == [a.proposal_id]
+    assert any("undid A1" in n for n in agent._notes)
+    r = ws.revise(a.proposal_id, distance_m=10)
+    agent.confirm([], [r.proposal_id])
+    assert any("pending again" in n and "A1" in n for n in agent._notes)
+
+
+def test_any_parcel_is_not_offered_to_the_assistant(ws):
+    from hcd_core.agent.tools import TOOLS
+
+    t = ToolRunner(ws)
+    out, err = t.run("propose_park_expansion", {"park_id": _test_park(ws), "distance_m": 20,
+                                                "land_rule": "any_parcel"})
+    assert err and "not available" in out
+    schema = next(x for x in TOOLS if x["name"] == "propose_park_expansion")
+    assert "any_parcel" not in schema["input_schema"]["properties"]["land_rule"]["enum"]
+
+
+def test_outline_lists_the_steps_in_words(ws, tmp_path):
+    a = ws.expand_park(_test_park(ws), 20)
+    r = check_proposal_script(ws, a.proposal_id, str(tmp_path))
+    o = r["outline"]
+    assert "grow the park" in o["headline"]
+    assert o["steps"][0]["text"].startswith("Select") and len(o["steps"]) == r["n_steps"]

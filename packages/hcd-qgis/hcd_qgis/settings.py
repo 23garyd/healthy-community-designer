@@ -38,7 +38,7 @@ class DockSettings:
     min_width_m: float = 15.0
     building_setback_m: float = 3.0
     road_setback_m: float = 3.0
-    absorb_gap_m: float = 10.0
+    absorb_gap_m: float = 0.0      # small-zone merge: off in v0.1 (decision 0016)
     smooth_m: float = 4.0
     min_compactness: float = 0.15
     # target

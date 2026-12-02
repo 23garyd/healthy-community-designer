@@ -14,6 +14,7 @@ Every result is compact JSON. Errors come back as ``{"error": ...}`` with
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import numpy as np
@@ -21,10 +22,14 @@ import pandas as pd
 
 from hcd_core.agent.workspace import LAND_RULES, DesignWorkspace, _r
 
+#: Features held back from the assistant in v0.1 (decision 0016) unless a developer
+#: sets HCD_DEV_FEATURES=1: the 'any_parcel' land rule (private yards and lots).
+DEV_FEATURES = os.environ.get("HCD_DEV_FEATURES") == "1"
+AI_LAND_RULES = {k: v for k, v in LAND_RULES.items() if DEV_FEATURES or k != "any_parcel"}
 LAND_RULE_SCHEMA = {
-    "type": "string", "enum": list(LAND_RULES),
+    "type": "string", "enum": list(AI_LAND_RULES),
     "description": "Which parcels the edit may use. " + " ".join(
-        f"'{k}': {v}." for k, v in LAND_RULES.items()),
+        f"'{k}': {v}." for k, v in AI_LAND_RULES.items()),
 }
 RATIONALE = {"type": "string",
              "description": "One sentence: why this edit serves the user's goal."}
@@ -243,6 +248,10 @@ class ToolRunner:
         """→ (JSON text, is_error)."""
         if name not in TOOL_NAMES:
             return json.dumps({"error": f"unknown tool {name}"}), True
+        rule = (args or {}).get("land_rule")
+        if rule is not None and rule not in AI_LAND_RULES:
+            return json.dumps({"error": f"land_rule {rule!r} is not available; use one of "
+                               + ", ".join(AI_LAND_RULES)}), True
         try:
             out = getattr(self, f"t_{name}")(**(args or {}))
             return json.dumps(_clean(out), ensure_ascii=False, default=str), False
@@ -317,7 +326,7 @@ class ToolRunner:
                 "rejected": int((~z["valid"].astype(bool)).sum())},
             "rules": {"building_setback_m": p.building_setback_m,
                       "road_setback_m": p.road_setback_m, "min_new_park_ha": p.min_zone_ha,
-                      "min_width_m": p.min_width_m, "land_rules": LAND_RULES,
+                      "min_width_m": p.min_width_m, "land_rules": AI_LAND_RULES,
                       "default_land_rule": "acquirable"},
             "crs": ws.crs,
         }
