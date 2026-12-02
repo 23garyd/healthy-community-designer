@@ -439,7 +439,14 @@ class AssistantPanel(QWidget):
 
         from .agent_console import AssistantSession
         from .assistant_key import api_key
+        from .dock import DEV_FEATURES
 
+        if not getattr(self.dock.ctx, "is_community", True) and not DEV_FEATURES:
+            # held back in v0.1 (decision 0016): city-wide dry runs take ~30 s
+            self._note("Design with AI works on a community, not the whole city. Go back "
+                       "to step 2 (Study area), choose <b>A community</b>, and search again.",
+                       "#c77700")
+            return False
         key, source = api_key()
         if not key:
             self.key_box.setVisible(True)
@@ -518,8 +525,10 @@ class AssistantPanel(QWidget):
             meta += f" · {len(errs)} corrected"
         self._bubble("Claude", body, "#ffffff", meta)
         if r.plan:
+            n = len(r.plan["proposal_ids"])
             ids = ", ".join(r.plan["proposal_ids"])
-            self._note(f"<b>Plan ready:</b> {html.escape(ids)} are ticked below. "
+            self._note(f"<b>Plan ready:</b> {html.escape(ids)} {'is' if n == 1 else 'are'} "
+                       "ticked below. "
                        "Review them, then press <b>Apply</b>.", "#2e7d32")
         if r.stop_reason == "max_tool_rounds":
             self._note("Claude stopped after many steps. Say “continue” to let it finish.",
