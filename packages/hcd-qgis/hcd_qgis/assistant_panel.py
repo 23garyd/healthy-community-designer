@@ -967,9 +967,10 @@ class ScriptDialog(QDialog):
         v.addWidget(head)
         ok = check["matches"]
         chk = QLabel(
-            f"<span style='color:#2e7d32'><b>✓ Checked</b></span> — these "
-            f"{check['n_steps']} standard Processing steps redraw exactly what HCD drew "
-            f"({check['difference_m2']:.1f} m² apart)." if ok else
+            "<span style='color:#2e7d32'><b>✓ Checked</b></span> — "
+            + (f"these {check['n_steps']} standard Processing steps redraw"
+               if check['n_steps'] != 1 else "this standard Processing step redraws")
+            + f" exactly what HCD drew ({check['difference_m2']:.1f} m² apart)." if ok else
             f"<span style='color:#c62828'><b>Check failed</b></span> — the steps give "
             f"{check['script_ha']:.3f} ha but HCD drew {check['hcd_ha']:.3f} ha "
             f"({check['difference_m2']:.0f} m² apart). Please report this.")
