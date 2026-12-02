@@ -343,6 +343,7 @@ def test_settings_proposal_reruns_the_search_in_the_same_conversation(dock, pane
     assert dock.road_setback.value() == 3.0 and session.ws.params.road_setback_m == 3.0
     assert any(q.name.startswith("Undo A1") and q.status == "applied"
                for q in session.ws.proposals.values())
+    assert session.ws.proposals["A1"].status == "superseded"   # no longer in force
     dock.set_zone_rules({"road_setback_m": 3.0})
 
 

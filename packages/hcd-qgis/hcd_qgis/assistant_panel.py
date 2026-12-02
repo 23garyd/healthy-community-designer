@@ -161,16 +161,18 @@ def proposal_detail(p, props) -> str:
         elif p.status == "applied":
             lines.append("In force. <b>Undo</b> re-runs the search with the settings from "
                          "before.")
+        elif p.status == "superseded" and p.superseded_by:
+            lines.append(f"No longer in force: replaced by {e(p.superseded_by)}.")
         return "<br>".join(lines)
     lines.append(f"Adds <b>{p.area_ha:.3f} ha</b>. "
                  + ("Passes every check." if p.valid else
                     "<span style='color:#c62828'>Fails: " + e("; ".join(p.issues)) + "</span>"))
     if p.revises:
-        orig = props.get(p.revises)
-        lines.append(f"Revises <b>{e(p.revises)}</b>"
-                     + (f" ({e(orig.status)})" if orig is not None else "")
-                     + ": applying it replaces " + e(p.revises)
-                     + "; rejecting it brings " + e(p.revises) + " back.")
+        r = e(p.revises)
+        what = {"pending": f": applying it replaces {r}; rejecting it brings {r} back.",
+                "applied": f": it replaced {r}. <b>Undo</b> puts it back to pending.",
+                }.get(p.status, ".")
+        lines.append(f"Revises <b>{r}</b>{what}")
     kids = [q.proposal_id for q in props.values() if q.revises == p.proposal_id
             and q.status in ("pending", "applied")]
     if kids:

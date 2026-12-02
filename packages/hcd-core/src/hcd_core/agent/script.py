@@ -488,7 +488,7 @@ def proposal_outline(ws, pid: str) -> dict:
     for st in b.steps:
         if not st.alg:
             text = st.comment.removeprefix("## ")
-            if not headline:
+            if text.startswith(f"{pid} ·") or not headline:   # this proposal's own header
                 headline = text.split(": ", 1)[-1]
             continue
         text = re.sub(r"^[\s….]*(\d+\.\s*)?", "", st.comment).rstrip(" …") or \

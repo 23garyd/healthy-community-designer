@@ -37,10 +37,11 @@ the page is complete, and the reason is shown just above it.
 5. **Eligible land.** ReZone districts, acquirable only, publicly owned only, exclude
    existing parks.
 6. **Zone rules and target.** The validation gate (size, width, building setback, road
-   setback from the right-of-way, small-zone merge distance, smoothing, compactness) and
+   setback from the right-of-way, smoothing, compactness) and
    the target: every valid zone, +N ha, or +N % park area.
-7. **Search.** A summary of every choice, then *Search* (background task). Results open
-   when it finishes.
+7. **Search.** A summary of every choice, then *Search*. A community searches on the
+   GUI thread in about a second (0016); the whole city runs as a background task. Results
+   open when it finishes.
 8. **Results, edits and export.** Summary (including average park area within 400 m of
    home, before → after, [0012](../../docs/decisions/0012-access-park-area-within-reach.md)),
    zone table, click-a-zone popup. *Edit zones* → reshape or draw → *Re-validate edits* →
@@ -51,16 +52,22 @@ the page is complete, and the reason is shown just above it.
    "expand Skiddy Park by 20 m", "merge the small zones on Gifford St". Claude reads the
    map through tools and **proposes** edits, which are built by fixed rules and checked by
    the same gate as the search. Its questions appear as clickable answers; a plan arrives
-   ticked in the *Proposals* checklist. Nothing changes until you press **Apply ticked**;
-   proposals that fail the gate cannot be applied. Pending proposals are drawn in the
+   ticked in the *Proposals* checklist. Nothing changes until you press **Apply**;
+   proposals that fail the gate cannot be applied. **Undo** puts an applied proposal back
+   to pending (applied search settings: the search re-runs with the earlier settings).
+   The box under the list explains the selected proposal. Pending proposals are drawn in the
    **HCD proposals** layer, applied ones in **HCD design**. Starting a new search starts a
    new conversation.
 
    Since [0015](../../docs/decisions/0015-qgis-scripts-revisions-settings.md):
-   - **Script…** shows the selected proposal as a QGIS Processing script (buffer,
-     difference, …), checked against HCD's polygon; copy it, save it, or **Run in QGIS**.
+   - **Script…** (or double-click a row) shows a proposal as a QGIS Processing script:
+     a *Steps* tab in plain words and a *Python script* tab, checked against HCD's polygon.
+     **Run in QGIS** adds the result to the group *HCD scripts* and says whether it
+     matches; **Save as…** writes the script with a copy of its inputs, so it runs alone
+     ([0016](../../docs/decisions/0016-tester-release.md)).
    - Claude can **revise** a proposal ("make it smaller", "keep it 5 m off Gifford St",
-     "only 10 m") instead of starting over; the revision replaces it when applied.
+     "only 10 m") instead of starting over; the revision replaces it when applied, and
+     rejecting the revision brings the original back.
    - Claude can **try other search settings** ("what would a 5 m road setback change?"):
      a settings proposal shows zones before vs after; applying it re-runs the search
      without leaving the page, and the conversation continues.
