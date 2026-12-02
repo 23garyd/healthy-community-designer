@@ -405,8 +405,11 @@ def render(steps: list[Step], results: list[tuple[str, Var, str, float]], inputs
         "Run it in QGIS: Plugins ▸ Python Console ▸ Show Editor ▸ Open Script… ▸ Run.",
         "The inputs are the study layers around the proposal, saved by HCD in INPUTS.",
         '"""',
-        "from qgis import processing",
+        "import processing  # QGIS's Processing framework (it ships with QGIS)",
+        "from processing.core.Processing import Processing",
         "from qgis.core import QgsProject",
+        "",
+        "Processing.initialize()  # does nothing if QGIS has loaded Processing already",
         "",
         f"INPUTS = {inputs_path!r}",
         "",
@@ -639,7 +642,7 @@ def _polys(g):
 
 
 class _Processing:
-    """Just enough of ``qgis.processing`` to run HCD's scripts with GeoPandas."""
+    """Just enough of QGIS's ``processing`` to run HCD's scripts with GeoPandas."""
 
     def __init__(self, crs):
         self.crs = crs
@@ -703,8 +706,11 @@ def run_headless(text: str, crs) -> tuple[dict, list[str]]:
         def addMapLayer(lyr):
             added.append(lyr)
 
-    fake = {"qgis": type("M", (), {"processing": type("P", (), {
-        "run": staticmethod(proc.run)})}), "qgis.core": type("C", (), {"QgsProject": _Project})}
+    proc_mod = type("P", (), {"run": staticmethod(proc.run)})
+    init = type("I", (), {"initialize": staticmethod(lambda: None)})
+    fake = {"processing": proc_mod,
+            "processing.core.Processing": type("PC", (), {"Processing": init}),
+            "qgis.core": type("C", (), {"QgsProject": _Project})}
     real_import = builtins.__import__
 
     def imp(name, globals=None, locals=None, fromlist=(), level=0):
