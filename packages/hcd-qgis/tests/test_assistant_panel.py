@@ -398,3 +398,14 @@ def test_key_round_trip_in_auth_db(monkeypatch):
     assert assistant_key.stored_key() == "sk-ant-test-456"
     assistant_key.forget_key()
     assert REAL_API_KEY() == (None, "")
+
+
+def test_whole_city_is_held_back():
+    """Decision 0016: Design with AI needs a community; on the whole city no session starts."""
+    from hcd_qgis.assistant_panel import AssistantPanel
+
+    stand_in = SimpleNamespace(ctx=SimpleNamespace(is_community=False), zones_layer=None,
+                               iface=get_iface())
+    p = AssistantPanel(stand_in)
+    assert p._ensure_session() is False and p.session is None
+    assert "works on a community" in p.transcript()

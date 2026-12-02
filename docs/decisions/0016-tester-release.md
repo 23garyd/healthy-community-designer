@@ -54,14 +54,14 @@ code on GitHub with a README and a user guide so Xun and others can test it.
 |---|---|
 | `any_parcel` land rule for the assistant (private yards and lots) | Policy risk; not needed for the demo goals. Claude now has `acquirable` and `public` only. |
 | Merge small zones (dock, step 6) | Had no effect on the Syracuse data (0013); default is now off and the control hidden. |
-| Design with AI on the **whole city** | Settings dry runs take ≈30 s city-wide and stall QGIS. The page asks for a community. |
+| Design with AI on the **whole city** | Settings dry runs take ≈30 s city-wide and stall QGIS. On the whole city the page starts no session and asks for a community. |
 
 ## Verified
 - **Acceptance test** (`packages/hcd-qgis/tests/test_script_acceptance.py`): on the real
   Near Westside data, scripts run with QGIS's *own* Processing reproduce HCD's geometry for
   an expansion, every valid zone (9), a parcel park, a merge, and the four revision types
   (distance, shrink, street setback, remove a parcel): 0.0 m² apart.
-- Offline: 140 hcd-core tests (also with QGIS 3.44's bundled library versions); 35
+- Offline: 140 hcd-core tests (also with QGIS 3.44's bundled library versions); 36
   headless QGIS tests (QGIS 3.34 offscreen), including Save as… → run the saved file.
 - Live on Gary's Mac (QGIS 3.44, real Claude API): zone park → Script → Run (✓ 0.209 ha);
   revision "5 m back from Fitch St" → Script → Run (✓ 0.202 ha, 15 steps); Apply → Undo;
