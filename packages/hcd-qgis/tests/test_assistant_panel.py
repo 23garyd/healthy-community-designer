@@ -1,4 +1,4 @@
-"""Headless tests of the wizard's **Design with AI** page (decision 0014).
+"""Headless tests of the wizard's **Design with AI** page (decisions 0014, 0015).
 
 Claude is replaced by a scripted client, so nothing touches the network. Needs PyQGIS and
 the citywide Syracuse sample, like the dock smoke test.
@@ -223,6 +223,70 @@ def test_api_error_is_shown_and_panel_recovers(dock, panel):
     QgsApplication.processEvents()
     assert "Request failed" in panel.transcript() and not panel.key_box.isHidden()
     assert panel.send_btn.isEnabled() and not dock.wizard.busy
+
+
+def test_script_dialog_and_real_processing_agree(dock, panel):
+    """Decision 0015: the script for a proposal, run with QGIS's own Processing, draws
+    the same land as HCD."""
+    CLIENT.turns = [
+        [_use("t1", "propose_park_expansion", {"park_id": "P02", "distance_m": 20})],
+        [_use("t2", "revise_proposal", {"proposal_id": "A1", "distance_m": 15})],
+        [_text("A2 is A1 at 15 m.")],
+    ]
+    panel.send("Expand Spirit of Jubilee Park by 20 m, then make it 15")
+    _wait(panel)
+    ws = panel.session.ws
+    for pid in ("A1", "A2"):
+        if ws.proposals[pid].geometry is None:
+            pytest.skip("P02 cannot grow on this sample")
+    assert ws.proposals["A2"].revises == "A1"
+    panel.show_done.setChecked(True)
+    row = next(r for r in range(panel.table.rowCount())
+               if panel.table.item(r, 1).text() == "A2")
+    panel.table.selectRow(row)
+    assert panel.script_btn.isEnabled()
+    panel._show_script()
+    dlg = panel._script_dialog
+    assert "native:buffer" in dlg.text and "Checked" in dlg.findChildren(
+        type(panel.status_lbl))[0].text()
+    dlg._run()
+    names = [lyr for lyr in QgsProject.instance().mapLayers().values()
+             if lyr.name().startswith("HCD script · A2")]
+    assert names, "the script added no layer"
+    got = sum(f.geometry().area() for f in names[0].getFeatures())
+    want = ws.proposals["A2"].geometry.area
+    assert abs(got - want) <= max(2.0, 0.005 * want), (got, want)
+    dlg.accept()
+
+
+def test_settings_proposal_reruns_the_search_in_the_same_conversation(dock, panel):
+    CLIENT.turns = [
+        [_use("t1", "preview_search_settings", {"changes": {"road_setback_m": 5}})],
+        [_text("A1 previews a 5 m road setback.")],
+    ]
+    panel.send("What would a 5 m road setback change?")
+    _wait(panel)
+    assert "road setback 3 → 5 m" in panel.table.item(0, 2).text()
+    assert "zones" in panel.table.item(0, 4).text()
+    item = panel.table.item(0, 0)
+    assert item.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    item.setCheckState(Qt.CheckState.Checked)
+    session = panel.session
+    panel._apply_checked()
+    _pump(lambda: not session.busy and dock._task is None, 300)
+    QgsApplication.processEvents()
+    assert dock.wizard.current.key == "assist"          # the search did not navigate away
+    assert dock.road_setback.value() == 5.0
+    assert session.ws.params.road_setback_m == 5.0
+    assert session.ws.proposals["A1"].status == "applied"
+    panel.on_enter()
+    assert panel.session is session                     # still the same conversation
+    CLIENT.turns = [[_text("Noted.")]]
+    panel.send("thanks")
+    _wait(panel)
+    sent = [b.get("text") or "" for b in CLIENT.requests[-1]["messages"][-1]["content"]]
+    assert any("search settings A1" in t and "list_candidate_zones" in t for t in sent)
+    dock.set_zone_rules({"road_setback_m": 3.0})
 
 
 def test_new_search_starts_a_new_conversation(dock, panel):

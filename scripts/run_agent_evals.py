@@ -52,6 +52,12 @@ def _match(pr, want: dict) -> bool:
         d = pr.params.get("distance_m")
         if d is None or not lo <= d <= hi:
             return False
+    if "revision" in want and bool(pr.revises) != bool(want["revision"]):
+        return False
+    if "setting" in want:
+        ch = pr.params.get("changes", {})
+        if any(abs(float(ch.get(k, -1e9)) - float(v)) > 1e-6 for k, v in want["setting"].items()):
+            return False
     return not ("valid" in want and pr.valid != want["valid"])
 
 

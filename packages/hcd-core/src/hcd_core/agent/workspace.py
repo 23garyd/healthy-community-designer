@@ -20,6 +20,7 @@ can run off the GUI thread (same rule as ``hcd_qgis.tasks``).
 """
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import re
 from dataclasses import dataclass, field
@@ -55,6 +56,29 @@ TOUCH_M = 2.5
 MIN_PIECE_M2 = 25.0
 #: thin-strip removal for additions (opening radius)
 STRIP_M = 1.5
+#: pieces of a new park smaller than this are dropped when the parcels split up
+MIN_PART_M2 = 500.0
+#: a local street setback looks for that street's right-of-way within this distance of
+#: the parcels addressed on it
+STREET_REACH_M = 20.0
+#: search settings Claude may propose changing, with their allowed range
+SETTING_LIMITS = {
+    "threshold": (0.05, 0.95, "suitability threshold (0–1)"),
+    "min_zone_ha": (0.05, 5.0, "minimum park size, ha"),
+    "road_setback_m": (0.0, 20.0, "distance kept from the street right-of-way, m"),
+    "building_setback_m": (0.0, 20.0, "distance kept from buildings, m"),
+    "min_width_m": (5.0, 60.0, "minimum park width, m"),
+}
+_ABBR = {"street": "st", "avenue": "ave", "av": "ave", "place": "pl", "drive": "dr",
+         "road": "rd", "boulevard": "blvd", "parkway": "pkwy", "lane": "ln", "court": "ct",
+         "terrace": "ter", "circle": "cir", "highway": "hwy", "west": "w", "east": "e",
+         "north": "n", "south": "s"}
+
+
+def norm_street(name) -> str:
+    """'Gifford Street' and 'GIFFORD ST.' → 'gifford st'."""
+    words = re.sub(r"[^a-z0-9 ]", " ", str(name).lower()).split()
+    return " ".join(_ABBR.get(w, w) for w in words)
 
 
 def _r(x, n=2):
@@ -98,6 +122,14 @@ class Proposal:
     parcels: list[dict] = field(default_factory=list)
     rationale: str = ""
     status: str = "pending"           # pending | applied | withdrawn | superseded
+    revises: str | None = None        # the proposal this one replaces if applied
+    preview: dict | None = None       # search_settings: the dry-run result
+    #: candidate zones this proposal was built from, as they were then:
+    #: zone_id → (search run, geometry). Zone ids change when the search is re-run.
+    zone_inputs: dict = field(default_factory=dict)
+    #: the search rules in force when it was built (setbacks, smoothing, districts), so its
+    #: QGIS script redraws it the same way after the settings change
+    rules: dict = field(default_factory=dict)
 
     @property
     def area_ha(self) -> float:
@@ -112,6 +144,8 @@ class Proposal:
             "notes": self.notes, "n_parcels_used": len(self.parcels),
             "n_private_parcels_used": len(priv),
             "parcels": self.parcels[:8],
+            **({"revises": self.revises} if self.revises else {}),
+            **({"preview": self.preview} if self.preview else {}),
         }
 
 
@@ -119,8 +153,13 @@ class DesignWorkspace:
     """Study layers + candidate zones + proposals for one study area."""
 
     def __init__(self, layers: dict[str, gpd.GeoDataFrame], area, *,
-                 zones: gpd.GeoDataFrame | None = None, params: ZoneParams | None = None):
+                 zones: gpd.GeoDataFrame | None = None, params: ZoneParams | None = None,
+                 search=None):
         self.area = area
+        #: ``search(ZoneParams) -> zones GeoDataFrame`` re-runs the zone search (for
+        #: search-settings proposals); None when the suitability input is not at hand
+        self.search = search
+        self.search_run = 1
         self.crs = area.analysis_crs
         self.params = params or ZoneParams()
         self.boundary = gpd.GeoSeries([area.polygon], crs="EPSG:4326").to_crs(self.crs).iloc[0]
@@ -140,15 +179,18 @@ class DesignWorkspace:
         self.goal: dict | None = None
         self._land: dict[str, object] = {}
         self._row = _RightOfWay(self.parcels, self.boundary)
-        bld = L.get("buildings")
-        self._bld = _Local(bld.geometry.make_valid().buffer(self.params.building_setback_m)
-                           .to_numpy() if bld is not None and len(bld) else [])
+        self._build_blockers()
         base = self._baseline()
         self._park_block = _Local(base.geometry.make_valid().to_numpy()
                                   if base is not None else [])
         self._access_base: dict | None = None
 
     # ------------------------------------------------------------------ layers
+    def _build_blockers(self) -> None:
+        bld = self.layers.get("buildings")
+        self._bld = _Local(bld.geometry.make_valid().buffer(self.params.building_setback_m)
+                           .to_numpy() if bld is not None and len(bld) else [])
+
     def _baseline(self):
         p = self.parks_all
         if p is None or not len(p):
@@ -291,15 +333,21 @@ class DesignWorkspace:
     def _next_id(self) -> str:
         return f"A{len(self.proposals) + 1}"
 
-    def _check_addition(self, g) -> tuple[bool, list[str]]:
+    def _check_addition(self, g, skip=None) -> tuple[bool, list[str]]:
         """Gate for land added to an existing park: the hard limits only (buildings,
         streets, study area, other parks) — size and shape rules apply to whole parks,
         not to strips added to one."""
         p = ZoneParams(**{**self.params.to_dict(), "eligible_districts": None,
                           "min_zone_ha": 0.0, "min_width_m": 0.0, "min_compactness": 0.0})
-        return self._gate(g, p)
+        return self._gate(g, p, skip=skip)
 
-    def _gate(self, g, p: ZoneParams) -> tuple[bool, list[str]]:
+    def _check(self, pr_action: str, g, skip=None):
+        """The gate a proposal of this kind must pass."""
+        if pr_action == "expand_park":
+            return self._check_addition(g, skip=skip)
+        return self._gate(g, self.params, skip=skip)
+
+    def _gate(self, g, p: ZoneParams, skip=None) -> tuple[bool, list[str]]:
         if g is None or g.is_empty:
             return False, ["nothing to add"]
         z = gpd.GeoDataFrame({"zone_id": ["_"]}, geometry=[g], crs=self.crs)
@@ -307,15 +355,16 @@ class DesignWorkspace:
                            parks=self._baseline(), study_area=self.area.polygon,
                            crs=self.crs, parcels=self.parcels, right_of_way=self._row)
         iss = [s for s in str(z["issues"].iat[0]).split("; ") if s]
-        iss += self._overlaps_other_proposals(g)
+        iss += self._overlaps_other_proposals(g, skip=skip)
         return not iss, iss
 
-    def _overlaps_other_proposals(self, g, skip: str | None = None) -> list[str]:
+    def _overlaps_other_proposals(self, g, skip=None) -> list[str]:
         """Overlap with live proposals that pass the gate (failed ones are not claims on
-        the land)."""
+        the land). ``skip``: an id or a set of ids to ignore."""
+        skip = {skip} if isinstance(skip, str) else set(skip or ())
         out = []
         for pid, pr in self.proposals.items():
-            if pid == skip or pr.status not in ("pending", "applied") or not pr.valid \
+            if pid in skip or pr.status not in ("pending", "applied") or not pr.valid \
                     or pr.geometry is None:
                 continue
             if g.intersection(pr.geometry).area > 5.0:
@@ -338,6 +387,12 @@ class DesignWorkspace:
         return [f"{k} ({v:.0f} m²)" for k, v in sorted(found.items(), key=lambda x: -x[1])
                 if v >= 1.0]
 
+    def rules(self) -> dict:
+        p = self.params
+        return {"building_setback_m": p.building_setback_m, "road_setback_m": p.road_setback_m,
+                "smooth_m": p.smooth_m, "eligible_districts": None if p.eligible_districts is
+                None else tuple(p.eligible_districts)}
+
     def _add(self, **kw) -> Proposal:
         built = [p for p in kw.get("parcels", []) if p.get("built")]
         if built:
@@ -345,6 +400,7 @@ class DesignWorkspace:
             kw["notes"] = [*kw.get("notes", []), (
                 f"uses open land on {len(built)} parcel(s) that have buildings on them "
                 f"({', '.join(uses[:3])}); confirm that land is really free")]
+        kw.setdefault("rules", self.rules())
         pr = Proposal(proposal_id=self._next_id(), **kw)
         self.proposals[pr.proposal_id] = pr
         return pr
@@ -359,13 +415,7 @@ class DesignWorkspace:
         if not 1 <= distance_m <= 200:
             raise ValueError("distance_m must be between 1 and 200")
         park = self.parks.geometry.loc[park_id]
-        ring = park.buffer(distance_m).difference(park)
-        add = self.carve(ring, land_rule)
-        if not add.is_empty:
-            add = add.buffer(-STRIP_M).buffer(STRIP_M).intersection(self.carve(ring, land_rule))
-        pieces = [x for x in _parts(add) if x.area >= MIN_PIECE_M2 and
-                  x.distance(park) <= TOUCH_M]
-        geom = _union(pieces) if pieces else None
+        geom = self._expand_geom(park, distance_m, land_rule)
         notes = [(f"{100 * self.street_frontage(park):.0f}% of the park's edge faces a street; "
                   "parks never grow across streets")]
         if geom is None:
@@ -378,6 +428,15 @@ class DesignWorkspace:
             issues=issues, notes=notes, parcels=self.parcel_rows(geom), rationale=rationale,
             call=f"ws.expand_park({park_id!r}, distance_m={distance_m:g}, "
                  f"land_rule={land_rule!r})")
+
+    def _expand_geom(self, park, distance_m: float, land_rule: str):
+        ring = park.buffer(distance_m).difference(park)
+        add = self.carve(ring, land_rule)
+        if not add.is_empty:
+            add = add.buffer(-STRIP_M).buffer(STRIP_M).intersection(add)
+        pieces = [x for x in _parts(add) if x.area >= MIN_PIECE_M2 and
+                  x.distance(park) <= TOUCH_M]
+        return _union(pieces) if pieces else None
 
     def new_park_from_zone(self, zone_id: str, name: str | None = None,
                            rationale: str = "") -> Proposal:
@@ -392,6 +451,7 @@ class DesignWorkspace:
             action="new_park", target=zone_id, name=name or f"New park at {zone_id}",
             geometry=g, params={"zone_id": zone_id}, valid=ok, issues=issues, notes=notes,
             parcels=self.parcel_rows(g), rationale=rationale,
+            zone_inputs={zone_id: (self.search_run, g)},
             call=f"ws.new_park_from_zone({zone_id!r})")
 
     def new_park_from_parcels(self, parcel_ids: list[str], land_rule: str = "acquirable",
@@ -401,24 +461,20 @@ class DesignWorkspace:
         if missing:
             raise KeyError(f"unknown parcel id(s): {', '.join(missing[:5])}")
         sel = self.parcels.loc[ids]
-        raw = _union(sel.geometry.make_valid().buffer(SLIVER_M, join_style="mitre"))
-        raw = raw.buffer(-SLIVER_M, join_style="mitre")
-        g = self.carve(raw, land_rule)
-        sm = self.params.smooth_m
-        if not g.is_empty and sm > 0:
-            g = g.buffer(-sm).buffer(sm).intersection(self.carve(raw, land_rule))
-        parts = sorted(_parts(g), key=lambda x: -x.area)
+        parts = self._parcel_park_parts(ids, land_rule)
         notes = []
         refused = [i for i in ids if sel.geometry.loc[i].intersection(self.land(land_rule))
                    .area < 1.0]
         if refused:
             notes.append(f"{len(refused)} of {len(ids)} parcels are not allowed under "
                          f"land_rule={land_rule!r}: {', '.join(refused[:5])}")
+        keep_m2 = None
         if len(parts) > 1:
             notes.append(f"the parcels form {len(parts)} separate pieces (split by a street or "
-                         "building); kept all of them" if parts[1].area >= 500 else
+                         "building); kept all of them" if parts[1].area >= MIN_PART_M2 else
                          "small leftover pieces were dropped")
-            parts = [x for x in parts if x.area >= 500] or parts[:1]
+            keep_m2 = MIN_PART_M2 if parts[0].area >= MIN_PART_M2 else parts[0].area * 0.999
+            parts = [x for x in parts if x.area >= MIN_PART_M2] or parts[:1]
         geom = _union(parts) if parts else None
         ok, issues = self._gate(geom, self.params)
         return self._add(
@@ -426,7 +482,20 @@ class DesignWorkspace:
             name=name or "New park", geometry=geom,
             params={"parcel_ids": ids, "land_rule": land_rule}, valid=ok, issues=issues,
             notes=notes, parcels=self.parcel_rows(geom), rationale=rationale,
+            rules={**self.rules(), "n_parts": len(parts), "keep_parts_m2": keep_m2},
             call=f"ws.new_park_from_parcels({ids!r}, land_rule={land_rule!r})")
+
+    def _parcel_park_parts(self, ids: list[str], land_rule: str) -> list:
+        """Parcels → one piece of land (slivers closed), carved, smoothed; its parts,
+        largest first (before small leftovers are dropped)."""
+        sel = self.parcels.loc[ids]
+        raw = _union(sel.geometry.make_valid().buffer(SLIVER_M, join_style="mitre"))
+        raw = raw.buffer(-SLIVER_M, join_style="mitre")
+        g = self.carve(raw, land_rule)
+        sm = self.params.smooth_m
+        if not g.is_empty and sm > 0:
+            g = g.buffer(-sm).buffer(sm).intersection(self.carve(raw, land_rule))
+        return sorted(_parts(g), key=lambda x: -x.area)
 
     def merge_zones(self, ids: list[str], gap_m: float = 15.0, land_rule: str = "acquirable",
                     name: str | None = None, rationale: str = "") -> Proposal:
@@ -472,6 +541,9 @@ class DesignWorkspace:
             geometry=merged, params={"ids": ids, "gap_m": float(gap_m), "land_rule": land_rule},
             valid=not issues, issues=issues, notes=notes,
             parcels=self.parcel_rows(merged), rationale=rationale,
+            zone_inputs={i: (self.search_run, self.zones.geometry.loc[i]) for i in ids
+                         if self.zones is not None and i in self.zones.index
+                         and i not in self.proposals and i not in self.parks.index},
             call=f"ws.merge_zones({ids!r}, gap_m={float(gap_m):g}, land_rule={land_rule!r})")
 
     def withdraw(self, pid: str) -> Proposal:
@@ -488,10 +560,17 @@ class DesignWorkspace:
             pr = self.proposals[pid]
             if pr.status != "pending":
                 continue
+            if pr.action == "search_settings":
+                raise ValueError(f"{pid} changes the search settings: apply it with "
+                                 "apply_settings(), which re-runs the zone search")
             if pr.geometry is None:
                 continue
             pr.status = "applied"
             done.append(pid)
+            if pr.revises and pr.revises in self.proposals:
+                old = self.proposals[pr.revises]
+                if old.status in ("pending", "applied"):
+                    old.status = "superseded"
             # a merge replaces the proposals it was built from
             if pr.action == "merge_zones":
                 src = set(pr.params.get("ids", []))
@@ -500,6 +579,257 @@ class DesignWorkspace:
                             oid in src or other.target in src):
                         other.status = "superseded"
         return done
+
+
+    # -------------------------------------------------------------- revisions
+    def revise(self, pid: str, *, distance_m: float | None = None,
+               remove_parcels=(), setback_from=(), shrink_m: float = 0.0,
+               name: str | None = None, rationale: str = "") -> Proposal:
+        """A changed copy of proposal ``pid``: re-grown to a new ``distance_m`` (park
+        expansions), minus some parcels, kept a local distance from a street or feature
+        (``setback_from``: ``[{"feature": "Gifford St" | "P03" | "Z02" | "A1" | parcel id,
+        "distance_m": 5}]``), and/or shrunk inward by ``shrink_m``. The result is cleaned
+        and checked like any proposal and **replaces** ``pid`` when it is applied; a
+        pending original that the revision passes is set aside at once."""
+        if pid not in self.proposals:
+            raise KeyError(f"no proposal {pid!r}; use list_proposals")
+        base = self.proposals[pid]
+        if base.action == "search_settings":
+            raise ValueError(f"{pid} changes search settings; propose new settings instead")
+        if base.status not in ("pending", "applied"):
+            raise ValueError(f"{pid} is {base.status}; only pending or applied proposals can "
+                             "be revised")
+        park = self.parks.geometry.loc[base.target] if base.action == "expand_park" else None
+        land_rule = base.params.get("land_rule", "acquirable")
+        ops: dict = {}
+        notes: list[str] = []
+        if distance_m is not None:
+            if park is None:
+                raise ValueError("distance_m applies to park expansions only")
+            d = float(distance_m)
+            if not 1 <= d <= 200:
+                raise ValueError("distance_m must be between 1 and 200")
+            g = self._expand_geom(park, d, land_rule) or shapely.GeometryCollection()
+            ops["distance_m"] = d
+        else:
+            g = base.geometry if base.geometry is not None else shapely.GeometryCollection()
+        before = g.area
+        if remove_parcels:
+            ids = [str(x) for x in remove_parcels]
+            missing = [i for i in ids if i not in self.parcels.index]
+            if missing:
+                raise KeyError(f"unknown parcel id(s): {', '.join(missing[:5])}")
+            cut = _union(self.parcels.geometry.loc[ids].make_valid())
+            notes.append(f"took out {g.intersection(cut).area:.0f} m² on parcel(s) "
+                         f"{', '.join(ids)}")
+            g = g.difference(cut)
+            ops["remove_parcels"] = ids
+        bands = []
+        zone_inputs = dict(base.zone_inputs)
+        for item in setback_from or ():
+            item = item if isinstance(item, dict) else {"feature": item}
+            feat = str(item.get("feature") or "").strip()
+            d = float(item.get("distance_m", 5.0))
+            if not feat:
+                raise ValueError("each setback_from item needs a feature")
+            if not 0.5 <= d <= 50:
+                raise ValueError("setback distance_m must be between 0.5 and 50")
+            band, label, rec = self._setback_band(feat, d, g)
+            if self.zones is not None and feat in self.zones.index and feat not in \
+                    self.proposals and feat not in self.parks.index:
+                zone_inputs[feat] = (self.search_run, self.zones.geometry.loc[feat])
+            notes.append(f"kept {d:g} m from {label}: took out "
+                         f"{g.intersection(band).area:.0f} m²")
+            g = g.difference(band)
+            bands.append({**rec, "distance_m": d})
+        if bands:
+            ops["setback_from"] = bands
+        if shrink_m:
+            s = float(shrink_m)
+            if not 0.5 <= s <= 30:
+                raise ValueError("shrink_m must be between 0.5 and 30")
+            g = g.buffer(-s)
+            ops["shrink_m"] = s
+        if not ops:
+            raise ValueError("give at least one change: distance_m, remove_parcel_ids, "
+                             "setback_from or shrink_m")
+        geom = self._clean_revision(g, park)
+        notes.append(f"{before / 1e4:.3f} ha → {0 if geom is None else geom.area / 1e4:.3f} ha"
+                     if geom is not None else "nothing is left after these changes")
+        sources = set(base.params.get("ids", [])) if base.action == "merge_zones" else set()
+        ok, issues = self._check(base.action, geom, skip={pid, *sources})
+        notes.append(f"replaces {pid} when applied")
+        nm = name or (base.name if base.name.endswith("(revised)") else f"{base.name} (revised)")
+        args = ", ".join(f"{k}={v!r}" for k, v in ops.items())
+        pr = self._add(
+            action=base.action, target=base.target, name=nm, geometry=geom,
+            params={"revises": pid, "land_rule": land_rule, **ops}, valid=ok, issues=issues,
+            notes=notes, parcels=self.parcel_rows(geom), rationale=rationale, revises=pid,
+            zone_inputs=zone_inputs, call=f"ws.revise({pid!r}, {args})")
+        if ok and base.status == "pending":
+            base.status = "superseded"          # the revision takes its place in the list
+        return pr
+
+    @staticmethod
+    def _clean_revision(g, park):
+        """Thin strips off, crumbs dropped; additions keep only pieces touching the park."""
+        if g is None or g.is_empty:
+            return None
+        g = shapely.make_valid(g)
+        g = g.buffer(-STRIP_M).buffer(STRIP_M).intersection(g)
+        pieces = [x for x in _parts(g) if x.area >= MIN_PIECE_M2
+                  and (park is None or x.distance(park) <= TOUCH_M)]
+        return _union(pieces) if pieces else None
+
+    def match_street(self, name: str) -> list[str]:
+        """Street names as written in the parcel addresses that match ``name``."""
+        if "street" not in self.parcels:
+            raise KeyError("the parcels have no addresses, so streets can't be found by name")
+        want = norm_street(name)
+        streets = [s for s in self.parcels["street"].dropna().unique()]
+        hits = sorted({s for s in streets if norm_street(s) == want})
+        if not hits:
+            head = want.split()[0] if want else ""
+            close = sorted({s for s in streets if head and head in norm_street(s)})[:5]
+            raise KeyError(f"no park, zone, proposal, parcel or street called {name!r}"
+                           + (f"; streets with a similar name: {', '.join(close)}"
+                              if close else ""))
+        return hits
+
+    def street_row(self, streets: list[str], g, pad: float):
+        """Right-of-way of the named street(s) near ``g``: the street land within
+        ``STREET_REACH_M`` of the parcels addressed on it."""
+        reach = g.buffer(pad + STREET_REACH_M + 40.0)
+        pc = self.parcels
+        sub = pc.iloc[sorted(pc.sindex.query(reach, predicate="intersects"))]
+        front = sub[sub["street"].isin(streets)]
+        if not len(front):
+            return shapely.GeometryCollection()
+        near = _union(front.geometry.make_valid().buffer(STREET_REACH_M))
+        return self._row.near(g, pad + STREET_REACH_M).intersection(near)
+
+    def _setback_band(self, feat: str, d: float, g):
+        """→ (land to take out, label, record for the script)."""
+        try:
+            return self.geom_of(feat).buffer(d), feat, {"feature": feat}
+        except KeyError:
+            pass
+        streets = self.match_street(feat)
+        row = self.street_row(streets, g, d)
+        if row.is_empty:
+            raise ValueError(f"{streets[0]} does not run within "
+                             f"{d + STREET_REACH_M:g} m of this proposal")
+        return row.buffer(d), streets[0], {"street": streets[0], "streets": streets}
+
+    # ------------------------------------------------------- search settings
+    def zone_summary(self, z=None) -> dict:
+        z = self.zones if z is None else z
+        if z is None or not len(z):
+            return {"n_zones": 0, "n_valid_zones": 0, "valid_zone_ha": 0.0}
+        v = z[z["valid"].fillna(False).astype(bool)] if "valid" in z else z
+        return {"n_zones": len(z), "n_valid_zones": len(v),
+                "valid_zone_ha": _r(v.geometry.area.sum() / 1e4, 2)}
+
+    def propose_settings(self, changes: dict, rationale: str = "") -> Proposal:
+        """A pending change to the zone search settings, with a dry run of the search
+        under them (when ``search`` is available). Nothing changes until a person applies
+        it (``apply_settings``)."""
+        clean = {}
+        for k, v in (changes or {}).items():
+            if k not in SETTING_LIMITS:
+                raise ValueError(f"can't change {k!r}; settings that can change: "
+                                 + ", ".join(SETTING_LIMITS))
+            lo, hi, what = SETTING_LIMITS[k]
+            v = round(float(v), 2)      # the dock's controls hold two decimals
+            if not lo <= v <= hi:
+                raise ValueError(f"{k} ({what}) must be between {lo:g} and {hi:g}")
+            if abs(v - float(getattr(self.params, k))) > 1e-9:
+                clean[k] = v
+        if not clean:
+            raise ValueError("those are the current settings already")
+        before = {k: float(getattr(self.params, k)) for k in clean}
+        preview = {"before": self.zone_summary()}
+        notes = []
+        if self.search is None:
+            preview["after"] = None
+            notes.append("no dry run here (the suitability input is not loaded); applying "
+                         "re-runs the zone search")
+        else:
+            z = self.search(dataclasses.replace(self.params, **clean))
+            preview["after"] = self.zone_summary(z)
+        label = ", ".join(f"{k} {before[k]:g} → {v:g}" for k, v in clean.items())
+        return self._add(
+            action="search_settings", target="settings", name=f"Search settings: {label}",
+            geometry=None, params={"changes": clean, "before": before}, valid=True,
+            issues=[], notes=notes, preview=preview, rationale=rationale,
+            call=f"ws.propose_settings({clean!r})")
+
+    def apply_settings(self, pid: str, zones=None) -> dict:
+        """Called by the **person**: adopt the settings of proposal ``pid``. ``zones`` are
+        the re-run search results (the plugin re-runs the search itself so the map layer
+        matches); without them the search runs here. Pending proposals are re-checked
+        under the new rules."""
+        pr = self.proposals[pid]
+        if pr.action != "search_settings" or pr.status != "pending":
+            raise ValueError(f"{pid} is not a pending settings proposal")
+        new = dataclasses.replace(self.params, **pr.params["changes"])
+        if zones is None:
+            if self.search is None:
+                raise ValueError("the zone search can't be re-run here")
+            zones = self.search(new)
+        rebuild = new.building_setback_m != self.params.building_setback_m
+        self.params = new
+        if rebuild:
+            self._build_blockers()
+        self._land = {}
+        self.zones = (zones.to_crs(self.crs).set_index("zone_id", drop=False)
+                      if zones is not None and len(zones) else None)
+        self.search_run += 1
+        pr.status = "applied"
+        pr.preview = {**(pr.preview or {}), "result": self.zone_summary()}
+        for q in self.proposals.values():
+            if q is not pr and q.action == "search_settings" and q.status == "pending":
+                q.status = "superseded"
+        changed = []
+        for q in self.proposals.values():
+            if q.status != "pending" or q.action == "search_settings" or q.geometry is None:
+                continue
+            ok, iss = self._regate(q)
+            if ok != q.valid:
+                changed.append(q.proposal_id)
+            q.valid, q.issues = ok, iss
+        return {"applied": pid, "changes": pr.params["changes"],
+                "zones": pr.preview["result"], "rechecked_changed": changed}
+
+    def _regate(self, q: Proposal) -> tuple[bool, list[str]]:
+        sources = set(q.params.get("ids", [])) if q.action == "merge_zones" else set()
+        _, iss = self._check(q.action, q.geometry, skip={q.proposal_id, q.revises, *sources})
+        if "not connected" in q.issues:
+            iss = ["not connected", *iss]
+        return not iss, iss
+
+    # ---------------------------------------------------------------- scripts
+    def edit_script(self, pid: str, inputs_path: str) -> str:
+        """Proposal ``pid`` as a QGIS Processing script (decision 0015)."""
+        from hcd_core.agent.script import proposal_script
+
+        return proposal_script(self, [pid], inputs_path)
+
+    def design_script(self, ids, inputs_path: str) -> str:
+        from hcd_core.agent.script import proposal_script
+
+        return proposal_script(self, list(ids), inputs_path)
+
+    def export_script_inputs(self, ids, path: str) -> str:
+        from hcd_core.agent.script import export_inputs
+
+        return export_inputs(self, list(ids), path)
+
+    def check_script(self, pid: str, workdir: str) -> dict:
+        """Run the proposal's script headlessly and compare with the engine's geometry."""
+        from hcd_core.agent.script import check_proposal_script
+
+        return check_proposal_script(self, pid, workdir)
 
     # ---------------------------------------------------------------- outputs
     def design_layer(self, statuses=("applied",)) -> gpd.GeoDataFrame:

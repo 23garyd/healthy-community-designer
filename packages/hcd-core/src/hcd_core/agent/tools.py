@@ -131,6 +131,49 @@ TOOLS: list[dict[str, Any]] = [
          "ids": {"type": "array", "items": {"type": "string"}, "minItems": 2},
          "gap_m": {"type": "number", "description": "Default 15, max 60."},
          "land_rule": LAND_RULE_SCHEMA, "name": {"type": "string"}, "rationale": RATIONALE}}},
+    {"name": "revise_proposal",
+     "description": "Change an existing proposal instead of replacing it: re-grow a park "
+                    "expansion to a new distance_m, take out parcels, keep a local distance "
+                    "from a street or feature, or shrink it inward. The revision is a new "
+                    "proposal that replaces the old one when the planner applies it (a "
+                    "pending original that the revision passes is set aside at once). Use "
+                    "for 'make it smaller', 'drop that lot', 'keep it 5 m off Gifford St'.",
+     "input_schema": {"type": "object", "required": ["proposal_id"], "properties": {
+         "proposal_id": {"type": "string"},
+         "distance_m": {"type": "number", "description": "Park expansions only: the new "
+                                                         "growth distance, 1–200 m."},
+         "remove_parcel_ids": {"type": "array", "items": {"type": "string"},
+                               "description": "Parcels to take out (ids from get_parcels or "
+                                              "the proposal's parcel list)."},
+         "setback_from": {"type": "array", "maxItems": 4, "items": {
+             "type": "object", "required": ["feature", "distance_m"], "properties": {
+                 "feature": {"type": "string", "description": "A street name as in the "
+                             "addresses (e.g. 'Gifford St'), or a park, zone, proposal or "
+                             "parcel id."},
+                 "distance_m": {"type": "number", "description": "0.5–50 m."}}},
+             "description": "Keep this distance from each feature, on top of the general "
+                            "road and building setbacks."},
+         "shrink_m": {"type": "number", "description": "Shrink inward on every side, "
+                                                       "0.5–30 m."},
+         "name": {"type": "string"}, "rationale": RATIONALE}}},
+    {"name": "preview_search_settings",
+     "description": "Dry-run the zone search with different settings and propose them. "
+                    "Settings that can change: threshold (suitability, 0.05–0.95), "
+                    "min_zone_ha (0.05–5), road_setback_m (0–20), building_setback_m "
+                    "(0–20), min_width_m (5–60). Returns candidate zones before vs after. "
+                    "Nothing changes until the planner applies the settings proposal; then "
+                    "the search re-runs and zone ids change.",
+     "input_schema": {"type": "object", "required": ["changes"], "properties": {
+         "changes": {"type": "object", "properties": {
+             "threshold": {"type": "number"}, "min_zone_ha": {"type": "number"},
+             "road_setback_m": {"type": "number"}, "building_setback_m": {"type": "number"},
+             "min_width_m": {"type": "number"}}},
+         "rationale": RATIONALE}}},
+    {"name": "proposal_steps",
+     "description": "The GIS steps behind a proposal, as in its QGIS script (buffer, "
+                    "difference, …). Use to explain how a proposal was drawn.",
+     "input_schema": {"type": "object", "required": ["proposal_id"],
+                      "properties": {"proposal_id": {"type": "string"}}}},
     {"name": "withdraw_proposal",
      "description": "Withdraw one of your pending proposals (e.g. superseded or failing).",
      "input_schema": {"type": "object", "required": ["proposal_id"], "properties": {
@@ -161,7 +204,8 @@ TOOLS: list[dict[str, Any]] = [
 
 TOOL_NAMES = {t["name"] for t in TOOLS}
 PAUSE_TOOLS = {"ask_user"}          # the loop stops and waits for the person
-PROPOSE_TOOLS = {"propose_park_expansion", "propose_new_park", "propose_zone_merge"}
+PROPOSE_TOOLS = {"propose_park_expansion", "propose_new_park", "propose_zone_merge",
+                 "revise_proposal", "preview_search_settings"}
 
 
 def _missing(v) -> bool:
@@ -431,6 +475,32 @@ class ToolRunner:
         gap_m = min(float(gap_m), 60.0)
         return self._proposal_result(self.ws.merge_zones(ids, gap_m, land_rule, name=name,
                                                          rationale=rationale))
+
+    def t_revise_proposal(self, proposal_id, distance_m=None, remove_parcel_ids=None,
+                          setback_from=None, shrink_m=None, name=None, rationale=""):
+        return self._proposal_result(self.ws.revise(
+            proposal_id, distance_m=distance_m, remove_parcels=remove_parcel_ids or (),
+            setback_from=setback_from or (), shrink_m=shrink_m or 0.0, name=name,
+            rationale=rationale))
+
+    def t_preview_search_settings(self, changes, rationale=""):
+        pr = self.ws.propose_settings(changes, rationale=rationale)
+        s = pr.summary()
+        s["current_settings"] = {k: getattr(self.ws.params, k) for k in
+                                 ("threshold", "min_zone_ha", "road_setback_m",
+                                  "building_setback_m", "min_width_m")}
+        return s
+
+    def t_proposal_steps(self, proposal_id):
+        from hcd_core.agent.script import proposal_script
+
+        if proposal_id not in self.ws.proposals:
+            raise KeyError(f"no proposal {proposal_id}")
+        text = proposal_script(self.ws, [proposal_id], "<inputs>")
+        steps = [ln[2:] for ln in text.splitlines()
+                 if ln.startswith("# ") and not ln.startswith("# Show")]
+        n = sum(" = run(" in ln for ln in text.splitlines())
+        return {"proposal_id": proposal_id, "n_processing_steps": n, "steps": steps}
 
     def t_withdraw_proposal(self, proposal_id):
         if proposal_id not in self.ws.proposals:

@@ -45,8 +45,8 @@ the LLM never writes a coordinate.
    - `submit_plan` hands the planner a checklist of pending proposals.
 6. **Audit:**
    - every request, response and tool call goes to a JSONL session log;
-   - `save_design()` writes the GeoPackage plus a replay script of `hcd_core` calls. This is
-     the "function that writes a QGIS script" from the November meeting.
+   - `save_design()` writes the GeoPackage plus a replay script of `hcd_core` calls.
+     (Superseded by 0015: every proposal now has a runnable QGIS Processing script.)
 7. **Prompt caching** on the system prompt + tools and on the conversation tail.
 8. **Evals:**
    - `evals/agent_cases.yaml` (16 cases) is scored by `scripts/run_agent_evals.py`;

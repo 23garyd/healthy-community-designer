@@ -463,7 +463,7 @@ class HcdDock(QDockWidget):
         self.run_btn.setStyleSheet("QPushButton{background:#2e7d32;color:white;"
                                    "font-weight:bold;padding:8px}"
                                    "QPushButton:disabled{background:#9e9e9e}")
-        self.run_btn.clicked.connect(self.run)
+        self.run_btn.clicked.connect(lambda *_: self.run())   # not clicked(bool) → navigate
         v.addWidget(self.run_btn)
         reuse = QPushButton("Reuse settings from an export…")
         reuse.setFlat(True)
@@ -1384,16 +1384,36 @@ class HcdDock(QDockWidget):
         return float(shapely.union_all(p.geometry.to_numpy()).area / 1e4) if len(p) else 0.0
 
     # ------------------------------------------------------------- run
-    def run(self) -> None:
+    def set_zone_rules(self, changes: dict) -> None:
+        """Write search settings (``ZoneParams`` names) into the pages' widgets; used
+        when the planner applies a settings proposal from the design assistant."""
+        widgets = {"min_zone_ha": self.min_ha, "min_width_m": self.min_w,
+                   "building_setback_m": self.setback, "road_setback_m": self.road_setback}
+        for k, v in changes.items():
+            if k == "threshold":
+                self.thr_slider.setValue(round(float(v) * 100))
+            elif k in widgets:
+                widgets[k].setValue(float(v))
+            else:
+                raise ValueError(f"no dock setting {k!r}")
+        self._preview_threshold()
+        self._describe_settings()
+
+    def run(self, navigate: bool = True, after=None) -> None:
+        """Start the zone search. ``navigate``: open the Results page when it is done;
+        ``after(ok)`` is called when it finishes (or cannot start)."""
+        self._after, self._navigate = after, navigate
         if self.ctx is None or self.package != self._package_path():
             self.load_package()
             if self.ctx is None:
+                self._finish_run(False)
                 return
         try:
             spec = self._suit_spec()
             p = self.params()
         except Exception as e:  # noqa: BLE001
             self._error(str(e))
+            self._finish_run(False)
             return
         self.run_btn.setEnabled(False)
         self.progress.setValue(0)
@@ -1403,6 +1423,14 @@ class HcdDock(QDockWidget):
         self.wizard.busy = True
         self._refresh()
         QgsApplication.taskManager().addTask(self._task)
+
+    def _finish_run(self, ok: bool) -> None:
+        cb, self._after = getattr(self, "_after", None), None
+        if cb is not None:
+            try:
+                cb(ok)
+            except Exception:  # noqa: BLE001 — a caller's callback must not break the dock
+                log(traceback.format_exc(), Qgis.MessageLevel.Critical)
 
     def _on_progress(self, x) -> None:
         try:
@@ -1421,12 +1449,14 @@ class HcdDock(QDockWidget):
                 log(task.error, Qgis.MessageLevel.Critical)
                 self._error(task.error.strip().splitlines()[-1] +
                             "  (full trace: View ▸ Panels ▸ Log Messages ▸ HCD)")
+            self._finish_run(False)
             return
         try:
             task.write_outputs()
         except Exception:  # noqa: BLE001
             log(traceback.format_exc(), Qgis.MessageLevel.Critical)
             self._error("Could not save the search results (see Log Messages ▸ HCD)")
+            self._finish_run(False)
             return
         self.last_task = task
         self.last_suitable = task.suitable
@@ -1453,13 +1483,15 @@ class HcdDock(QDockWidget):
             b.setEnabled(True)
         self.ba_btn.setChecked(True)
         self._show_results(task.result.zones, task.result.summary, task.impact)
-        self.wizard.go_to("review")
+        if getattr(self, "_navigate", True):
+            self.wizard.go_to("review")
         self._activate_inspect()
         log(f"run {self._run_n}: {task.elapsed:.1f}s → {task.out_path}")
         self.iface.messageBar().pushMessage(
             TAG, f"{task.result.summary['n_proposed']} zones proposed "
                  f"({task.result.summary['proposed_ha']} ha) in {task.elapsed:.1f} s",
             level=Qgis.MessageLevel.Success, duration=5)
+        self._finish_run(True)
 
     # ------------------------------------------------------------- results
     def _show_results(self, zones, summary, impact) -> None:

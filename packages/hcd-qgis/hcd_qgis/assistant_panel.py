@@ -19,14 +19,19 @@ import traceback
 
 from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QFontDatabase
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCheckBox,
+    QDialog,
+    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QSizePolicy,
@@ -54,6 +59,9 @@ TOOL_LABELS = {
     "propose_park_expansion": "Drawing a park expansion",
     "propose_new_park": "Drawing a new park",
     "propose_zone_merge": "Merging zones",
+    "revise_proposal": "Revising a proposal",
+    "preview_search_settings": "Trying other search settings",
+    "proposal_steps": "Reading the GIS steps",
     "withdraw_proposal": "Withdrawing a proposal",
     "list_proposals": "Reviewing proposals",
     "ask_user": "Preparing a question",
@@ -63,8 +71,24 @@ EXAMPLES = (
     "Increase park area in this community by 10%. Recommend how.",
     "Which existing parks could grow, and by how much?",
     "Turn the best candidate zone into a park.",
+    "What would a 5 m road setback change?",
 )
-ACTION_LABELS = {"expand_park": "Expand", "new_park": "New park", "merge_zones": "Merge"}
+ACTION_LABELS = {"expand_park": "Expand", "new_park": "New park", "merge_zones": "Merge",
+                 "search_settings": "Settings"}
+SETTING_WORDS = {"threshold": ("suitability threshold", ""), "min_zone_ha": ("min. size", " ha"),
+                 "road_setback_m": ("road setback", " m"),
+                 "building_setback_m": ("building setback", " m"),
+                 "min_width_m": ("min. width", " m")}
+
+
+def settings_label(p) -> str:
+    """'Settings: road setback 3 → 5 m'."""
+    before = p.params.get("before", {})
+    bits = []
+    for k, v in p.params.get("changes", {}).items():
+        word, unit = SETTING_WORDS.get(k, (k, ""))
+        bits.append(f"{word} {before.get(k, 0):g} → {v:g}{unit}")
+    return "Settings: " + ", ".join(bits)
 STATUS_STYLE = {"pending": "#e65100", "applied": "#2e7d32", "withdrawn": "#999",
                 "superseded": "#999"}
 
@@ -259,18 +283,24 @@ class AssistantPanel(QWidget):
         self.table.setWordWrap(False)
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.itemSelectionChanged.connect(self._zoom_to_selected)
+        self.table.itemSelectionChanged.connect(self._update_buttons)
         gv.addWidget(self.table)
         brow = QHBoxLayout()
         self.apply_btn = QPushButton("Apply ticked")
         self.apply_btn.clicked.connect(self._apply_checked)
         self.reject_btn = QPushButton("Reject ticked")
         self.reject_btn.clicked.connect(self._reject_checked)
+        self.script_btn = QPushButton("Script…")
+        self.script_btn.setToolTip("Show the selected proposal as a QGIS Processing script: "
+                                   "every step, ready to copy, save or run")
+        self.script_btn.clicked.connect(self._show_script)
         self.show_done = QCheckBox("Show applied and withdrawn")
         self.show_done.setChecked(True)
         self.show_done.toggled.connect(self._fill_table)
         brow.addWidget(self.apply_btn)
         brow.addWidget(self.reject_btn)
         brow.addStretch(1)
+        brow.addWidget(self.script_btn)
         gv.addLayout(brow)
         gv.addWidget(self.show_done)
         v.addWidget(g, 1)
@@ -280,8 +310,8 @@ class AssistantPanel(QWidget):
         self.new_btn = QPushButton("New conversation")
         self.new_btn.clicked.connect(lambda: self.reset("Started a new conversation."))
         self.save_btn = QPushButton("Save design…")
-        self.save_btn.setToolTip("Write the applied proposals to a GeoPackage, plus a "
-                                 "replay script and the session log")
+        self.save_btn.setToolTip("Write the applied proposals to a GeoPackage, plus a QGIS "
+                                 "script that rebuilds them, and the session log")
         self.save_btn.clicked.connect(self._save_design)
         frow.addWidget(self.new_btn)
         frow.addStretch(1)
@@ -467,7 +497,8 @@ class AssistantPanel(QWidget):
         self.table.setRowCount(len(props))
         for r, p in enumerate(props):
             chk = QTableWidgetItem()
-            if p.status == "pending" and p.geometry is not None and p.valid:
+            settings = p.action == "search_settings"
+            if p.status == "pending" and p.valid and (p.geometry is not None or settings):
                 chk.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled
                              | Qt.ItemFlag.ItemIsSelectable)
                 chk.setCheckState(Qt.CheckState.Checked if p.proposal_id in keep
@@ -485,18 +516,39 @@ class AssistantPanel(QWidget):
             idi.setToolTip(p.status)
             self.table.setItem(r, 1, idi)
             label = ACTION_LABELS.get(p.action, p.action)
-            what = p.name if p.name.lower().startswith(("expand", "new park", "merged")) \
-                else f"{label}: {p.name}"
+            if settings:
+                what = settings_label(p)
+            elif p.name.lower().startswith(("expand", "new park", "merged")):
+                what = p.name
+            else:
+                what = f"{label}: {p.name}"
             if p.status != "pending":
                 what += f" ({p.status})"
             wi = QTableWidgetItem(what)
             tip = [p.rationale] if p.rationale else []
+            if p.revises:
+                tip.append(f"replaces {p.revises} when applied")
+            if settings:
+                tip.append("Applying re-runs the zone search with these settings; candidate "
+                           "zones and their ids change.")
             tip += p.notes
             n_priv = sum(not x.get("public") for x in p.parcels)
             if n_priv:
                 tip.append(f"uses {n_priv} private parcel(s)")
             wi.setToolTip("\n".join(tip))
             self.table.setItem(r, 2, wi)
+            if settings:
+                pv = p.preview or {}
+                b, a = pv.get("before") or {}, pv.get("after") or pv.get("result") or {}
+                self.table.setItem(r, 3, QTableWidgetItem("—"))
+                ci = QTableWidgetItem(f"{b.get('n_valid_zones', '?')} → "
+                                      f"{a.get('n_valid_zones', '?')} zones" if a else
+                                      "not previewed")
+                ci.setToolTip(f"valid candidate zones: {b.get('valid_zone_ha', '?')} → "
+                              f"{a.get('valid_zone_ha', '?')} ha" if a else
+                              "applying re-runs the search")
+                self.table.setItem(r, 4, ci)
+                continue
             self.table.setItem(r, 3, QTableWidgetItem(f"{p.area_ha:.2f}"))
             ci = QTableWidgetItem("✓" if p.valid else "✗ " + (p.issues[0].split(" (")[0]
                                                                if p.issues else "fails"))
@@ -517,12 +569,62 @@ class AssistantPanel(QWidget):
         ids = self._checked_ids()
         if not ids or self.session is None or self.session.busy:
             return
-        ids = [i for i in ids if self.session.ws.proposals[i].valid]
-        done = self.session.apply(*ids)
-        self._note(f"You applied {', '.join(done)}." if done else "Nothing was applied.",
-                   "#2e7d32")
+        props = self.session.ws.proposals
+        ids = [i for i in ids if props[i].valid]
+        settings = [i for i in ids if props[i].action == "search_settings"]
+        if len(settings) > 1:
+            self._note("Tick one settings proposal at a time: each one re-runs the search.",
+                       "#c77700")
+            return
+        if settings:   # before apply: a search that cannot start reports back at once
+            self._busy(True, "Re-running the zone search with the new settings…")
+        done = self.session.apply(*ids, on_settings_done=self._settings_done)
+        if done or not settings:
+            self._note(f"You applied {', '.join(done)}." if done else "Nothing was applied.",
+                       "#2e7d32")
         self._fill_table(plan_ids=())
         self._refresh_status()
+
+    def _settings_done(self, ok: bool, msg: str) -> None:
+        self._busy(False)
+        if ok:
+            # the zones layer is new, but this is still the same conversation
+            self._signature = self._current_signature()
+        self._note(html.escape(msg) + (" Claude will be told when you send your next "
+                                       "message." if ok else ""),
+                   "#2e7d32" if ok else "#c62828")
+        self._fill_table(plan_ids=())
+        self._refresh_status()
+
+    def _selected_pid(self) -> str | None:
+        rows = sorted({i.row() for i in self.table.selectedItems()})
+        if not rows or self.session is None:
+            return None
+        it = self.table.item(rows[0], 0)
+        return it.data(Qt.ItemDataRole.UserRole) if it is not None else None
+
+    def _show_script(self) -> None:
+        pid = self._selected_pid()
+        if pid is None:
+            self._note("Select a proposal in the list first.", "#c77700")
+            return
+        p = self.session.ws.proposals.get(pid)
+        if p is None or p.geometry is None:
+            self._note(f"{pid} has no land, so there is no script.", "#c77700")
+            return
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            check = self.session.check_script(pid)
+        except Exception as e:  # noqa: BLE001
+            _log(traceback.format_exc(), Qgis.MessageLevel.Critical)
+            self._note(f"Could not build the script for {pid}: <code>"
+                       f"{html.escape(type(e).__name__ + ': ' + str(e))[:300]}</code> (full "
+                       "trace: View ▸ Panels ▸ Log Messages ▸ HCD assistant).", "#c62828")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._script_dialog = ScriptDialog(self, pid, check)
+        self._script_dialog.show()
 
     def _reject_checked(self) -> None:
         ids = self._checked_ids() or self._selected_failing()
@@ -578,9 +680,10 @@ class AssistantPanel(QWidget):
             self._note("Could not save the design (see Log Messages ▸ HCD assistant).",
                        "#c62828")
             return
-        self._note(f"Saved <code>{html.escape(path)}</code>, with a replay script beside it "
-                   f"and the session log at <code>{html.escape(self.session.log_path)}"
-                   "</code>.", "#2e7d32")
+        self._note(f"Saved <code>{html.escape(path)}</code>. Beside it: <code>_qgis.py</code>, "
+                   "a QGIS Processing script that rebuilds the applied proposals from "
+                   "<code>_inputs.gpkg</code>, and the session log at "
+                   f"<code>{html.escape(self.session.log_path)}</code>.", "#2e7d32")
         self.dock.iface.messageBar().pushMessage(TAG, f"Design saved to {path}",
                                                  level=Qgis.MessageLevel.Success, duration=6)
 
@@ -614,6 +717,9 @@ class AssistantPanel(QWidget):
                                     for p in self.session.ws.proposals.values())
         self.apply_btn.setEnabled(any_pending and not busy)
         self.reject_btn.setEnabled(any_pending and not busy)
+        pid = self._selected_pid() if ready else None
+        sel = self.session.ws.proposals.get(pid) if pid else None
+        self.script_btn.setEnabled(sel is not None and sel.geometry is not None and not busy)
         self.save_btn.setEnabled(ready and not busy)
         self.new_btn.setEnabled(ready or self.dock.ctx is not None)
         for b in self.quick.findChildren(QuickReply):
@@ -682,6 +788,79 @@ class AssistantPanel(QWidget):
     def transcript(self) -> str:
         """Plain text of the conversation (used by tests)."""
         return self.chat.toPlainText()
+
+
+class ScriptDialog(QDialog):
+    """A proposal as a QGIS Processing script (decision 0015): read it, copy it, save it,
+    or run it here. Running it adds the layer "HCD script · …" beside HCD's own result,
+    so the two can be compared on the map."""
+
+    def __init__(self, panel, pid: str, check: dict):
+        super().__init__(panel)
+        self.panel, self.pid, self.text = panel, pid, check["script"]
+        self.setWindowTitle(f"QGIS script for {pid}")
+        self.resize(760, 640)
+        v = QVBoxLayout(self)
+        ok = check["matches"]
+        msg = (f"<b style='color:#2e7d32'>✓ Checked:</b> run outside QGIS, these "
+               f"{check['n_steps']} Processing steps give {check['script_ha']:.3f} ha, the "
+               f"same shape HCD drew ({check['difference_m2']:.1f} m² apart)." if ok else
+               f"<b style='color:#c62828'>Check failed:</b> the steps give "
+               f"{check['script_ha']:.3f} ha but HCD drew {check['hcd_ha']:.3f} ha "
+               f"({check['difference_m2']:.0f} m² apart). Please report this.")
+        top = QLabel(msg + "<br><span style='color:#666'>Inputs: <code>"
+                     f"{html.escape(check['inputs'])}</code></span>")
+        top.setWordWrap(True)
+        top.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(top)
+        self.view = QPlainTextEdit(self.text)
+        self.view.setReadOnly(True)
+        self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        f = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        self.view.setFont(f)
+        v.addWidget(self.view, 1)
+        row = QHBoxLayout()
+        for label, slot in (("Copy", self._copy), ("Save as…", self._save),
+                            ("Run in QGIS", self._run)):
+            b = QPushButton(label)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        row.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        v.addLayout(row)
+
+    def _copy(self) -> None:
+        QApplication.clipboard().setText(self.text)
+        self.panel._note(f"Copied the script for {self.pid}.")
+
+    def _save(self) -> None:
+        import os
+
+        from .qgis_io import runs_dir
+
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save script", os.path.join(runs_dir(), f"hcd_{self.pid}.py"),
+            "Python (*.py)")
+        if path:
+            with open(path, "w") as f:
+                f.write(self.text)
+            self.panel._note(f"Saved <code>{html.escape(path)}</code>.")
+
+    def _run(self) -> None:
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            self.panel.session.run_script(self.text)
+        except Exception:  # noqa: BLE001
+            _log(traceback.format_exc(), Qgis.MessageLevel.Critical)
+            self.panel._note("The script failed in QGIS (see Log Messages ▸ HCD assistant).",
+                             "#c62828")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.panel._note(f"Ran the script for {self.pid} with QGIS Processing: see the layer "
+                         f"<b>HCD script · {self.pid}</b>.", "#2e7d32")
 
 
 def _color(hexstr: str):

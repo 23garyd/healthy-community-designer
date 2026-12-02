@@ -14,8 +14,11 @@ search run:
     hcd.answer("the north section")       # if it asked a question
     hcd.apply("A1")                       # you apply — Claude cannot
     hcd.reject("A2")
+    hcd.apply("A3")                       # a search-settings proposal: the search re-runs
+    print(hcd.script("A1"))               # A1 as a QGIS Processing script (decision 0015)
+    hcd.run_script("A1")                  # … run it; adds the layer "HCD script · A1 …"
     hcd.status()
-    hcd.save()                            # design GeoPackage + replay script
+    hcd.save()                            # design GeoPackage + _qgis.py + replay script
 
 Requests run in a QgsTask, so QGIS stays responsive; the reply is printed and the map
 layers update when it finishes. ``hcd.ask(..., wait=True)`` blocks instead.
@@ -28,6 +31,7 @@ The study package itself is never edited.
 from __future__ import annotations
 
 import os
+import threading
 import time
 import traceback
 
@@ -45,6 +49,7 @@ from qgis.core import (
     QgsTask,
     QgsVectorLayer,
 )
+from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt, QThread, pyqtSignal
 
 from .qgis_io import layer_to_gdf, runs_dir
 
@@ -109,6 +114,47 @@ def _all_zones(layer):
     return z[z.geometry.notna()]
 
 
+class _GuiCall(QObject):
+    """Runs a function on the GUI thread for the worker, and waits for it (decision 0015).
+
+    The assistant's request runs in a ``QgsTask`` so QGIS stays responsive, but its
+    tools (GeoPandas, Shapely, pyproj) run here, on the GUI thread. pyproj keeps one PROJ
+    context per Python thread state, and QGIS's pooled task threads get a new thread state
+    for each task; creating CRS objects on them crashed QGIS inside libproj.
+
+    The worker waits in short steps and gives up if its task is cancelled, so it can never
+    deadlock against a GUI thread that is itself waiting for tasks (e.g. on quit)."""
+
+    call = pyqtSignal(object)
+
+    def __init__(self, cancelled=lambda: False):
+        super().__init__()
+        self.cancelled = cancelled
+        self.call.connect(self._run, Qt.ConnectionType.QueuedConnection)
+
+    @staticmethod
+    def _run(box: dict) -> None:
+        try:
+            box["result"] = box["fn"]()
+        except BaseException as e:  # noqa: BLE001 — re-raised on the caller's thread
+            box["error"] = e
+        finally:
+            box["done"].set()
+
+    def __call__(self, fn):
+        app = QCoreApplication.instance()
+        if app is None or QThread.currentThread() == app.thread():
+            return fn()                       # already on the GUI thread (console, tests)
+        box = {"fn": fn, "done": threading.Event()}
+        self.call.emit(box)
+        while not box["done"].wait(0.1):
+            if self.cancelled():
+                raise RuntimeError("stopped while waiting for the map tools")
+        if "error" in box:
+            raise box["error"]
+        return box["result"]
+
+
 class _AskTask(QgsTask):
     def __init__(self, session, text: str):
         super().__init__(f"{TAG}: thinking…", QgsTask.Flag.CanCancel)
@@ -116,7 +162,7 @@ class _AskTask(QgsTask):
         self.result = None
         self.error = None
 
-    def run(self) -> bool:  # worker thread: network + geopandas only, no QGIS objects
+    def run(self) -> bool:  # worker thread: the network request only; tools → GUI thread
         try:
             self.result = self.session.agent.send(self.text)
             return True
@@ -166,21 +212,40 @@ class AssistantSession:
             self._say("No zone search yet: the assistant can expand parks and build parks "
                       "from parcels, but has no candidate zones. Run a search for those.")
         self.dock = dock
-        self.ws = DesignWorkspace(ctx.layers, area, zones=zones, params=dock.params())
+        self.ws = DesignWorkspace(ctx.layers, area, zones=zones, params=dock.params(),
+                                  search=self._search_fn(dock, ctx))
+        # created here, so it lives on the GUI thread; a stopped request stops waiting
+        self._gui_call = _GuiCall(lambda: self._task is None or self._task.isCanceled())
         stamp = time.strftime("%Y%m%d_%H%M%S")
         self.log_path = os.path.join(runs_dir(), f"assistant_{stamp}.jsonl")
         self.agent = DesignAgent(self.ws, client=make_client(api_key),
                                  model=model or DEFAULT_MODEL, log_path=self.log_path,
-                                 on_event=self._on_event)
+                                 on_event=self._on_event, tool_executor=self._gui_call)
         self._task = None
+        self._rerun: str | None = None        # a settings proposal whose search is running
         self.last = None
         self._layers: dict[str, QgsVectorLayer] = {}
         self._say(f"Assistant ready on {area.label} — {len(self.ws.parks)} parks, "
                   f"{0 if zones is None else len(zones)} candidate zones. Log: {self.log_path}")
 
+    @staticmethod
+    def _search_fn(dock, ctx):
+        """The zone search for settings dry runs: the dock's suitability input, read now.
+        Like every tool, it runs on the GUI thread (see ``_GuiCall``)."""
+        try:
+            spec = dock._suit_spec()
+        except Exception:  # noqa: BLE001 — no suitability layer: no dry runs
+            return None
+        from .tasks import search_zones
+
+        def search(params):
+            return search_zones(ctx, spec, params)[1].zones
+
+        return search
+
     @property
     def busy(self) -> bool:
-        return self._task is not None
+        return self._task is not None or self._rerun is not None
 
     @property
     def pending_layer(self) -> QgsVectorLayer:
@@ -214,11 +279,73 @@ class AssistantSession:
     def answer(self, text: str, wait: bool = False):
         return self.ask(text, wait=wait)
 
-    def apply(self, *ids: str):
-        done = self.agent.confirm(list(ids))
+    def apply(self, *ids: str, on_settings_done=None):
+        """Apply proposals. A search-settings proposal writes its settings into the dock
+        and re-runs the zone search in the background; ``on_settings_done(ok, message)``
+        is called when that finishes."""
+        props = self.ws.proposals
+        settings = [i for i in ids if i in props and props[i].action == "search_settings"
+                    and props[i].status == "pending"]
+        if len(settings) > 1:
+            raise ValueError("apply one search-settings proposal at a time")
+        rest = [i for i in ids if i not in settings]
+        done = self.agent.confirm(rest) if rest else []
         self._refresh_layers()
-        self._say(f"Applied {', '.join(done) or 'nothing'} · " + self.status_line())
+        if done or not settings:
+            self._say(f"Applied {', '.join(done) or 'nothing'} · " + self.status_line())
+        if settings:
+            self.apply_settings(settings[0], on_done=on_settings_done)
         return done
+
+    def apply_settings(self, sid: str, on_done=None) -> None:
+        pr = self.ws.proposals[sid]
+        changes, before = pr.params["changes"], pr.params["before"]
+        self.dock.set_zone_rules(changes)
+        self._rerun = sid
+        self._say(f"Re-running the zone search with {sid}'s settings…")
+
+        def after(ok: bool) -> None:
+            self._rerun = None
+            msg = ""
+            if ok and self.dock.zones_layer is not None:
+                try:
+                    old = self.ws.zone_summary()
+                    self.agent.confirm([sid], zones=_all_zones(self.dock.zones_layer))
+                    new = self.ws.zone_summary()
+                    msg = (f"Applied {sid}; the zone search re-ran: {old['n_valid_zones']} → "
+                           f"{new['n_valid_zones']} valid zones ({old['valid_zone_ha']} → "
+                           f"{new['valid_zone_ha']} ha).")
+                except Exception:  # noqa: BLE001
+                    _log(traceback.format_exc(), Qgis.MessageLevel.Critical)
+                    ok, msg = False, "The new zones could not be read (see Log Messages)."
+            else:
+                ok = False
+            if not ok:
+                self.dock.set_zone_rules(before)       # put the old settings back
+                msg = msg or "The zone search did not finish; the settings were restored."
+            self._refresh_layers()
+            self._say(msg)
+            if on_done is not None:
+                on_done(ok, msg)
+
+        self.dock.run(navigate=False, after=after)
+
+    # ------------------------------------------------------------- scripts
+    def script(self, pid: str) -> str:
+        """Proposal ``pid`` as a QGIS Processing script; its inputs are written to the
+        runs folder."""
+        return self.check_script(pid)["script"]
+
+    def check_script(self, pid: str) -> dict:
+        """Write the inputs, build the script and check it against HCD's geometry."""
+        return self.ws.check_script(pid, os.path.join(runs_dir(), "scripts"))
+
+    def run_script(self, pid_or_text: str):
+        """Run a proposal's script (or a script's text) with QGIS Processing, here."""
+        text = self.script(pid_or_text) if pid_or_text in self.ws.proposals else pid_or_text
+        g = {"__name__": "__hcd_script__"}
+        exec(compile(text, "HCD script", "exec"), g)  # noqa: S102 — HCD's own template
+        return g
 
     def reject(self, *ids: str):
         self.agent.confirm([], list(ids))
@@ -245,7 +372,7 @@ class AssistantSession:
     def save(self, path: str | None = None) -> str:
         path = path or os.path.join(runs_dir(), f"design_{time.strftime('%Y%m%d_%H%M%S')}.gpkg")
         self.agent.save_design(path)
-        self._say(f"Saved {path} (+ _replay.py)")
+        self._say(f"Saved {path} (+ _qgis.py, _inputs.gpkg, _replay.py)")
         return path
 
     def usage(self) -> dict:
