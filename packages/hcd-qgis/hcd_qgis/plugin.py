@@ -1,4 +1,4 @@
-"""Plugin entry: toolbar/menu action toggling the HCD dock."""
+"""Plugin entry: toolbar/menu action toggling the HCD dock, and the first-run setup."""
 from __future__ import annotations
 
 import os
@@ -18,6 +18,7 @@ class HcdPlugin:
     def __init__(self, iface):
         self.iface = iface
         self.action = None
+        self.setup_action = None
         self.dock = None
 
     def initGui(self):
@@ -27,19 +28,58 @@ class HcdPlugin:
         self.action.toggled.connect(self._toggle)
         self.iface.addToolBarIcon(self.action)
         self.iface.addPluginToMenu(MENU, self.action)
+        self.setup_action = QAction("Set up Python packages…", self.iface.mainWindow())
+        self.setup_action.triggered.connect(self.show_setup)
+        self.iface.addPluginToMenu(MENU, self.setup_action)
+
+    # ── first-run setup (decision 0018) ─────────────────────────────────────────────
+    def show_setup(self, _checked=False, statuses=None):
+        from .setup_dialog import SetupDialog
+
+        dlg = SetupDialog(self.iface.mainWindow(), statuses)
+        dlg.exec()
+        return dlg
+
+    def _ready(self) -> bool:
+        """True when the panel can open. Otherwise shows the setup window, which installs
+        what's missing; returns True only if that left everything usable right now."""
+        from qgis.PyQt.QtWidgets import QApplication
+
+        from . import deps
+        from .setup_dialog import skipped_optional
+
+        # the first import of the stack in a QGIS session can take ~30 s on Windows while
+        # Defender scans it (decision 0017): show that something is happening
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            st = deps.check()
+        finally:
+            QApplication.restoreOverrideCursor()
+        p = deps.plan(st)
+        if deps.ready(st) and (p.empty or skipped_optional()):
+            return True
+        dlg = self.show_setup(statuses=st)
+        return dlg.result_ready and not dlg.restart_needed
 
     def _toggle(self, on: bool):
         if self.action is None:  # late signal after unload — ignore
             return
         if self.dock is None:
+            if not on:
+                return
+            if not self._ready():
+                self.action.blockSignals(True)
+                self.action.setChecked(False)
+                self.action.blockSignals(False)
+                return
             try:
                 from .dock import HcdDock
             except Exception as e:
                 from qgis.core import Qgis
 
                 self.iface.messageBar().pushMessage(
-                    "HCD", f"Could not load hcd_core: {e}. Is the plugin symlinked from the "
-                           "repo (packages/hcd-qgis/hcd_qgis)?",
+                    "HCD", f"Could not start: {e}. Plugins ▸ Healthy Community Designer ▸ "
+                           "Set up Python packages… shows what is missing.",
                     level=Qgis.MessageLevel.Critical, duration=15)
                 self.action.setChecked(False)
                 raise
@@ -65,6 +105,9 @@ class HcdPlugin:
             self.iface.removeDockWidget(self.dock)
             self.dock.deleteLater()
             self.dock = None
+        if self.setup_action is not None:
+            self.iface.removePluginMenu(MENU, self.setup_action)
+            self.setup_action = None
         if self.action is not None:
             self.iface.removePluginMenu(MENU, self.action)
             self.iface.removeToolBarIcon(self.action)

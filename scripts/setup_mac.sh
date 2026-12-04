@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-time setup of Healthy Community Designer on a Mac (decision 0016).
+# One-time setup of Healthy Community Designer on a Mac (decision 0016) — for a code
+# checkout. Testers don't need it: install the release ZIP instead (decision 0018).
 #
 #   bash scripts/setup_mac.sh
 #
