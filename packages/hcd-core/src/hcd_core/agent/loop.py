@@ -42,7 +42,8 @@ def make_client(api_key: str | None = None, **kw):
         import anthropic
     except ImportError as e:  # pragma: no cover — depends on the environment
         raise AgentError("the 'anthropic' package is not installed in this Python "
-                         "(see scripts/install_qgis_deps.sh)") from e
+                         "(in QGIS: Plugins ▸ Healthy Community Designer ▸ Set up Python "
+                         "packages…)") from e
     key = api_key or os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise AgentError("no Claude API key: set ANTHROPIC_API_KEY (QGIS: Settings ▸ "
