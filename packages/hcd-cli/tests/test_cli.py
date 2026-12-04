@@ -29,7 +29,7 @@ def test_describe_end_to_end(tmp_path, cache, monkeypatch, capsys, fail, code): 
     assert M.main(["describe", "Springfield, MA", "--json", str(j), "--gpkg", str(g)]) == code
     out = capsys.readouterr().out
     assert "Springfield, MA — North End" in out and "provenance" in out
-    prof = json.loads(j.read_text())
+    prof = json.loads(j.read_text(encoding="utf-8"))
     assert prof["study_area"]["key"] == "springfield_ma"
     assert len(gpd.read_file(g, layer="parcels")) == 2
     if fail:

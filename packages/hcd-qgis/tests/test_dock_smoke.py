@@ -157,7 +157,7 @@ def test_revalidate_and_export(dock, tmp_path, monkeypatch):
     dock.export()
     import json
 
-    meta = json.loads(out.with_suffix(".json").read_text())
+    meta = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
     assert meta["study_area"]["tracts"] == ["003000", "003900", "004000"]
     assert meta["settings"]["road_setback_m"] == dock.road_setback.value()
     assert meta["settings"]["tracts"] == ["003000", "003900", "004000"]

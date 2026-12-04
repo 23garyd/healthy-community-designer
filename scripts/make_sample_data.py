@@ -158,7 +158,7 @@ def data_quality(par, layers) -> list[dict]:
         print("parks:", json.dumps(rows[-1]["detail"])[:400])
     road_path = Path(ARGS.roads)
     if road_path.exists():
-        js = json.loads(road_path.read_text())
+        js = json.loads(road_path.read_text(encoding="utf-8"))
         lines = gpd.GeoSeries([shapely.LineString([(p["lon"], p["lat"]) for p in e["geometry"]])
                                for e in js["elements"] if len(e.get("geometry", [])) > 1],
                               crs="EPSG:4326")
@@ -242,7 +242,7 @@ def main() -> None:
         OUT.unlink()
     import json
 
-    OUT.with_name(OUT.stem + "_quality.json").write_text(json.dumps(quality, indent=2))
+    OUT.with_name(OUT.stem + "_quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     sa.to_file(OUT, layer="study_area")
     districts.to_file(OUT, layer="zoning_districts")
     par.to_file(OUT, layer="parcels")

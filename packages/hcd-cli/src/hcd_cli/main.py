@@ -81,7 +81,8 @@ def cmd_describe(a) -> int:
     prof = describe_community(sa, default_providers(cache, use_cache=not a.no_cache))
     print(render(prof))
     if a.json:
-        Path(a.json).write_text(json.dumps(prof.to_dict(), indent=2, default=str))
+        Path(a.json).write_text(json.dumps(prof.to_dict(), indent=2, default=str),
+                              encoding="utf-8")
         print(f"\nprofile → {a.json}")
     if a.gpkg:
         layers = export_gpkg(prof, Path(a.gpkg))

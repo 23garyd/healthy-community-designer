@@ -1064,7 +1064,7 @@ class ScriptDialog(QDialog):
             inputs = path[:-3] + "_inputs.gpkg"
             shutil.copyfile(self.inputs, inputs)
             text = self.text.replace(f"INPUTS = {self.inputs!r}", f"INPUTS = {inputs!r}")
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         except OSError as e:
             self._say(f"<span style='color:#c62828'>Could not save: {html.escape(str(e))}"

@@ -1,17 +1,18 @@
 """Is the HCD scientific stack importable inside QGIS's embedded Python?
 
-Promoted from spike 002 (decision 0005). Re-run on every new QGIS release we support —
+Promoted from spike 002 (decision 0005). Re-run on every new QGIS release we support -
 the bundled package set, and so the hcd-override list, can change between point releases.
+scripts/install_hcd.py runs it at the end of setup (decision 0017).
 
 Run it:
-  * QGIS Python console:  exec(open('/path/to/scripts/qgis_env_check.py').read())
-    (after installing deps with scripts/install_qgis_deps.sh; the side-load folders are
-    added to sys.path below, so no plugin needs to be loaded)
+  * QGIS: Plugins > Python Console > Show Editor > Open Script... > this file > Run
+    (the side-load folders are added to sys.path below, so no plugin needs to be loaded)
   * any Python:            python scripts/qgis_env_check.py   (baseline for comparison)
 
 Prints a table and writes env_check_<qgis-version>.json next to this file (or to your
 home folder when exec()'d). Commit the JSON to docs/decisions/evidence/.
 Pure stdlib + optional qgis imports, so it never fails on the thing it is testing.
+Plain ASCII: QGIS on Windows may read scripts with the system code page.
 """
 from __future__ import annotations
 
@@ -23,7 +24,8 @@ import platform
 import sys
 import time
 
-# (import name, pip/conda name, needed from milestone)
+# (import name, pip/conda name, needed from milestone). Only the modules in REQUIRED
+# decide the verdict; the rest are for later milestones or optional providers.
 STACK = [
     ("numpy", "numpy", "M1"),
     ("pandas", "pandas", "M1"),
@@ -33,12 +35,16 @@ STACK = [
     ("pyogrio", "pyogrio", "M1"),
     ("geopandas", "geopandas", "M1"),
     ("requests", "requests", "M1"),
+    ("pydantic", "pydantic", "M1"),
     ("duckdb", "duckdb", "M1"),
     ("networkx", "networkx", "M2"),
     ("pandana", "pandana", "M2"),
     ("pulp", "pulp", "M4"),
     ("anthropic", "anthropic", "M3"),
 ]
+# duckdb: Overture buildings for a new city (the sample data does not need it);
+# pandana, pulp: not used by v0.4.
+OPTIONAL = {"duckdb", "pandana", "pulp"}
 
 
 def _add_side_load_paths() -> None:
@@ -72,9 +78,22 @@ def _probe(mod: str) -> dict:
         return dict(ok=False, error=f"{type(e).__name__}: {e}"[:300])
 
 
+def _deps_base() -> str:
+    """Same as packages/hcd-qgis/hcd_qgis/_paths.py (kept in step by hand)."""
+    env = os.environ.get("HCD_QGIS_DEPS_BASE", "").strip()
+    if env:
+        return env
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/QGIS")
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming")
+        return os.path.join(appdata, "QGIS")
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(data, "QGIS")
+
+
 def _deps_dir() -> str:
-    return os.path.join(os.path.expanduser("~"), "Library", "Application Support",
-                        "QGIS", "hcd-deps")
+    return os.path.join(_deps_base(), "hcd-deps")
 
 
 def _dist_versions(folder: str) -> dict:
@@ -154,20 +173,25 @@ def run(write: bool = True) -> dict:
 
     report["shadowed"] = shadow_report()
     missing = [v["package"] for v in report["modules"].values() if not v["ok"]]
+    required_missing = [m for m in missing if m not in OPTIONAL]
     report["missing"] = missing
-    report["verdict"] = "ALL PRESENT" if not missing else f"MISSING {len(missing)}"
+    report["required_missing"] = required_missing
+    report["verdict"] = ("ALL REQUIRED PRESENT" if not required_missing
+                         else f"MISSING {len(required_missing)} REQUIRED")
 
     lines = [
         "=" * 72,
-        f"HCD env check · QGIS {info['qgis'] or '(not in QGIS)'} · Qt {info['qt'] or '-'}"
-        f" · Python {report['python']} ({report['machine']})",
+        f"HCD env check - QGIS {info['qgis'] or '(not in QGIS)'} - Qt {info['qt'] or '-'}"
+        f" - Python {report['python']} ({report['machine']}, {platform.system()})",
         f"interpreter: {report['executable']}",
         "=" * 72,
     ]
     for mod, v in report["modules"].items():
-        mark = "✓" if v["ok"] else "✗"
+        mark = "OK" if v["ok"] else ("--" if v["package"] in OPTIONAL else "XX")
         detail = v.get("version") if v["ok"] else v["error"]
-        lines.append(f" {mark} {mod:<12} {v['milestone']:<3} {detail}")
+        if not v["ok"] and v["package"] in OPTIONAL:
+            detail = "(optional) " + detail
+        lines.append(f" [{mark}] {mod:<12} {v['milestone']:<3} {detail}")
     if report["shadowed"]:
         lines.append("-" * 72)
         lines.append("hcd-deps packages SHADOWED by QGIS's bundled copy (bundled wins):")
@@ -177,18 +201,11 @@ def run(write: bool = True) -> dict:
                          f" hcd-deps {r['deps_version']}")
     lines.append("-" * 72)
     lines.append(f"VERDICT: {report['verdict']}")
-    if missing:
-        # QGIS's python binary is often not sys.executable (that can be the QGIS app itself).
-        lines.append("Install with scripts/install_qgis_deps.sh, or manually (wheels matched to QGIS):")
-        v = f"{sys.version_info.major}.{sys.version_info.minor}"
-        deps = os.path.join(os.path.expanduser("~"), "Library", "Application Support",
-                            "QGIS", "hcd-deps")
-        report["hcd_deps_dir"] = deps
-        report["hcd_deps_on_path"] = deps in sys.path
-        lines.append("  python3 -m pip install --only-binary=:all: "
-                     f"--python-version {v} --platform macosx_11_0_{platform.machine()} "
-                     f'--target "{deps}" ' + " ".join(missing))
-        lines.append("…then restart QGIS and re-run. Record what worked — that IS the spike result.")
+    report["hcd_deps_dir"] = _deps_dir()
+    report["hcd_deps_on_path"] = _deps_dir() in sys.path
+    if required_missing:
+        lines.append("Install with scripts/install_hcd.py (run it in QGIS's Python console),")
+        lines.append(f"which puts packages into {_deps_dir()}; then restart QGIS and re-run.")
     report["text"] = "\n".join(lines)
 
     if write:
@@ -197,7 +214,7 @@ def run(write: bool = True) -> dict:
         try:
             dest.write_text(json.dumps(report, indent=2))
             report["written_to"] = str(dest)
-            report["text"] += f"\nreport → {dest}"
+            report["text"] += f"\nreport -> {dest}"
         except OSError as e:
             report["text"] += f"\n(could not write report: {e})"
 

@@ -232,7 +232,7 @@ def test_loop_runs_tools_and_keeps_proposals_pending(ws, tmp_path):
     assert c.requests[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert {t["name"] for t in c.requests[0]["tools"]} >= {"ask_user", "submit_plan"}
     assert "apply" not in {t["name"] for t in c.requests[0]["tools"]}
-    kinds = [json.loads(x)["kind"] for x in log.read_text().splitlines()]
+    kinds = [json.loads(x)["kind"] for x in log.read_text(encoding="utf-8").splitlines()]
     assert kinds[0] == "session" and "tool" in kinds and kinds[-1] == "turn"
 
 

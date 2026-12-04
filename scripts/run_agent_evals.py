@@ -130,7 +130,7 @@ def main() -> int:
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--cases", default=os.path.join(ROOT, "evals", "agent_cases.yaml"))
     a = ap.parse_args()
-    cases = yaml.safe_load(open(a.cases))["cases"]
+    cases = yaml.safe_load(open(a.cases, encoding="utf-8"))["cases"]
     if a.only:
         cases = [c for c in cases if c["id"] in a.only]
 
@@ -166,7 +166,7 @@ def main() -> int:
     out = os.path.join(ROOT, "out", "agent_evals")
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, time.strftime("%Y%m%d_%H%M%S") + ".json")
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump({"model": a.model, "prompt_version": PROMPT_VERSION, "passed": n_pass,
                    "total": len(results), "tokens": tok, "results": results}, f, indent=2,
                   default=str)
