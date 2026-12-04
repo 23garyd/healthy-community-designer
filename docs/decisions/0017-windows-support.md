@@ -57,6 +57,14 @@ for Windows turned up three problems beyond the guide:
   2.2.0, pyproj 3.8.0, GDAL 3.13.3, geopandas 1.2.0, requests 2.34.2, duckdb 2.0.0,
   networkx 3.7 — newer than the macOS bundle, so CI's Windows job uses
   `constraints-qgis-3.44-windows.txt`. pydantic imported without an override.
+- **The 5-minute test, live on the same laptop** (real Claude API, after Smart App
+  Control was off): plugin opens from *Plugins*, Syracuse loads, Near Westside → Search
+  → 9 zones / 2.4 ha; Claude proposed A1 Fitch St Park (0.209 ha) → *Script* → *Run in
+  QGIS* ✓ 0.0 m² apart → *Save as…* wrote `hcd_A1.py` + inputs; "Keep A1 5 m back from
+  Fitch St" → A2 0.202 ha → Apply → *Save design…* (writes `_qgis.py`, failed before
+  the UTF-8 fix) → Undo; "what would a 5 m road setback change?" → Apply 9 → 6 zones →
+  Undo 6 → 9. Same numbers as the macOS run in 0016. First import of the package stack
+  in a new QGIS session took ≈30 s (Defender scanning); later ones are instant.
 - **Smart App Control blocks QGIS.** First `qgis_app.dll`, then pyogrio's `_ogr` DLL
   (Code Integrity events 3033/3077, policy `{0283ac0f-…}`, Smart App Control's
   built-in policy). It kept enforcing (`VerifiedAndReputablePolicyState = 1`) after the
