@@ -1,6 +1,6 @@
 # 0018 · One ZIP for every OS; the plugin installs its own Python packages
 
-**Status:** accepted · **Date:** 2026-12-04 · **Extends:** 0005, 0016
+**Status:** accepted · **Date:** 2026-12-04 · **Extends:** 0005, 0016, 0017 · **Version:** 0.4.2
 **Source:** Prof. Xun is testing on Windows (QGIS 3.44.16, standalone installer, admin
 rights). The 0.4.0 install — clone the repo, download the sample ZIP, run
 `scripts/setup_mac.sh` in Terminal — is macOS-only, and asking each tester to run a
@@ -54,16 +54,43 @@ Installed from the ZIP into an empty profile:
 - `tests/test_deps.py` (15 tests, no QGIS needed, in CI) and the existing headless plugin
   suite (51 tests) pass.
 
+## Merged with 0017 (Windows support)
+Written in a parallel session as "0017 / 0.4.1"; rebuilt on top of 0017's branch and
+renumbered. From 0017 it keeps: UTF-8 for every text file, CI against Windows QGIS's
+bundled versions, and the 0.4.1 Windows folder `%APPDATA%\QGIS\hcd-deps` (still read,
+like the macOS one). 0017's `scripts/install_hcd.py` became `scripts/link_plugin.py`,
+for developers only. Added from the 0.4.1 Windows run:
+- a DLL that **Smart App Control** or an IT code-integrity policy blocks ("An
+  Application Control policy has blocked this file") is shown as *Windows blocked it*,
+  with the fix, and is **not** queued for pip — a reinstalled copy is blocked the same way;
+- pip failing because QGIS has the files open (WinError 5/32) says to restart QGIS and
+  install before opening the panel;
+- a wait cursor while the first check imports the stack (≈30 s on Windows the first time).
+
+## Verified on Windows (2026-12-03, Gary's laptop: Windows 11 x64, QGIS 3.44.16 .msi)
+From a clean state (0.4.1 link and `hcd-deps` set aside): *Install from ZIP* →
+`hcd_qgis-0.4.2.zip` installed and enabled; *Set up Python packages…* in the menu.
+Opening the panel showed the setup window: everything bundled ✓ (gdal 3.13.3, numpy 2.5.4,
+pandas 3.1.0, shapely 2.2.0, pyproj 3.8.0, pyogrio 0.13.0, geopandas 1.2.0, requests
+2.34.2, networkx 3.7, **pydantic 2.14.2 — not broken on Windows**), only anthropic missing.
+**Install** used QGIS's own Python (`apps\Python312\python.exe`) and finished in ≈2 min
+(most of it Windows Defender scanning the new files) → "Everything … is installed" →
+*Open the panel*. Then, with the sample data from inside the plugin: Near Westside →
+Search → 9 zones / 2.4 ha; Claude → A1 Fitch St Park 0.209 ha → *Run in QGIS* ✓ 0.0 m²
+apart → Apply → *Save design…* ✓. (Revisions and settings previews use code this change
+does not touch; they passed on the same laptop under 0017.) The API key saved under 0.4.1
+was found in QGIS's auth database with no prompt.
+
 ## Consequences / open
-- **Windows is unverified** until a first real run: the interpreter path, wheel
-  availability on Windows-on-ARM, and security software blocking pip are the risks. The
-  window's report is the feedback channel.
+- Windows on ARM and Intel Macs are untested; the window's **Copy report** is the
+  feedback channel.
 - On Linux, when pip has to add pyogrio (it carries its own GDAL), GDAL prints harmless
   `sqlite … unable to open database file` warnings while QGIS opens the same GeoPackage;
   layers load fully. Not expected on macOS/Windows, where QGIS bundles pyogrio or locks
   files differently.
 - The macOS 0.4.0 Terminal setup (`setup_mac.sh`, `install_qgis_deps.sh`) is kept for
-  developers, no longer for testers. The Word user guide's install chapter is outdated
-  (noted in `docs/user-guide/README.md`) until its next revision.
+  developers, no longer for testers. The Word user guide (0.4.2) describes the ZIP install.
+- Smart App Control still has to be **Off** on Windows for QGIS itself to start; nothing
+  in the plugin can change that (0017).
 - If the plugin is ever published on plugins.qgis.org, the bundled sample data must move
   to a download (size limit) and the core may move to a pip-installed package.

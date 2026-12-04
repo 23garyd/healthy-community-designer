@@ -5,6 +5,11 @@ fine for now")
 **Source:** meeting with Prof. Xun, early December 2026: he tests on Windows and could
 not follow the macOS-only setup guide.
 
+
+> **Update (0.4.2, decision [0018](0018-one-zip-first-run-setup.md)):** testers now install
+> one ZIP and the plugin's own setup window installs packages; `scripts/install_hcd.py`
+> below became `scripts/link_plugin.py` (developers only). Everything else here stands.
+
 ## Context
 v0.4.0 was verified only on Gary's Mac (QGIS 3.44.14, Apple Silicon). Reading the code
 for Windows turned up three problems beyond the guide:
