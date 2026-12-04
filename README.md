@@ -6,8 +6,9 @@ assistant (Claude). Every edit the assistant proposes is drawn by fixed rules, c
 against the same rules as the search, shown as a runnable QGIS script, and applied only
 when the planner says so.
 
-**Status: v0.4.0, first tester release (December 2026).** Sample city: Syracuse, NY, with
-the Near Westside community preset. macOS on Apple Silicon, QGIS 3.44 LTR.
+**Status: v0.4.1, tester release (December 2026).** Sample city: Syracuse, NY, with
+the Near Westside community preset. Windows 10/11 (64-bit) or a Mac with Apple Silicon,
+QGIS 3.44 LTR.
 The step-by-step **user guide** (Word) is in [`docs/user-guide/`](docs/user-guide/).
 
 > **Private repository.** The licence split and IP ownership are not settled yet
@@ -18,36 +19,54 @@ The step-by-step **user guide** (Word) is in [`docs/user-guide/`](docs/user-guid
 
 ## Quick start (testers)
 
-**You need:** a Mac with Apple Silicon (M1 or later); QGIS **3.44 LTR**; a Claude API key
-(`sk-ant-…`); about 15 minutes.
+**You need:** a Windows 10/11 PC (64-bit) or a Mac with Apple Silicon (M1 or later);
+QGIS **3.44 LTR**; a Claude API key (`sk-ant-…`); an internet connection; about 15
+minutes. No administrator rights are needed after QGIS is installed.
 
-1. **Install QGIS 3.44 LTR** from <https://qgis.org> → Download → macOS → *Long Term
-   Release*. Use the official installer, not Homebrew. Open it once so macOS lets it run.
+### 1. Install QGIS 3.44 LTR
+From <https://qgis.org> → **Download** (you can skip the donation) → choose the
+**Long Term Release (3.44 LTR)**, not the latest version.
+- **Windows:** *Long Term Version for Windows (3.44 LTR)*, an `.msi` file. Run it and
+  accept the defaults; Windows asks for permission to install.
+- **Mac:** *Long Term Version for macOS (3.44 LTR)*, a `.dmg`. Drag QGIS to
+  Applications and open it once so macOS lets it run. Use this installer, not Homebrew.
 
-2. **Get the code.** Either
-   `git clone https://github.com/23garyd/healthy-community-designer.git ~/healthy-community-designer`
-   or, on GitHub, **Code ▸ Download ZIP** and unzip it somewhere permanent (for example
-   your home folder). The plugin runs from this folder, so don't delete or move it later.
+### 2. Get the code
+On GitHub, **Code ▸ Download ZIP** and unzip it somewhere permanent, or
+`git clone https://github.com/23garyd/healthy-community-designer.git`.
+Good places: `C:\Users\<you>\healthy-community-designer` on Windows, your home folder on
+a Mac. Avoid folders synced by OneDrive or iCloud. The plugin runs from this folder, so
+don't move or delete it later.
 
-3. **Add the sample data.** From the repository's **Releases** page, download
-   `hcd-sample-data-syracuse.zip` and unzip its files into `data/samples/` inside the code
-   folder (you should end up with `data/samples/syracuse_city.gpkg`).
+### 3. Add the sample data
+From the repository's **Releases** page, download `hcd-sample-data-syracuse.zip` and
+unzip its files into `data/samples/` inside the code folder (you should end up with
+`data/samples/syracuse_city.gpkg`).
 
-4. **Run the setup script** in Terminal:
-   ```bash
-   cd ~/healthy-community-designer      # wherever you put the code
-   bash scripts/setup_mac.sh
-   ```
-   It checks QGIS, installs the three Python packages QGIS lacks into QGIS's own folders,
-   links the plugin, and checks the sample data. Every line should show a green ✓.
+### 4. Run the setup (inside QGIS, same on Windows and Mac)
+1. Open QGIS. Close the welcome page if it shows one.
+2. **Plugins ▸ Python Console**. In the console panel, click **Show Editor** (the
+   notepad icon).
+3. In the editor, click **Open Script…** (folder icon) and choose
+   `scripts/install_hcd.py` in the code folder.
+4. Click **Run Script** (green triangle). It takes about a minute and ends with a
+   message box. Every line should start with `[OK]`.
 
-5. **Turn the plugin on.** Quit QGIS completely (⌘Q) and reopen it. *Plugins ▸ Manage and
-   Install Plugins ▸ Installed* → tick **Healthy Community Designer**. Open it from
-   *Plugins ▸ Healthy Community Designer*.
+It installs the one Python package QGIS lacks (for Design with AI) into QGIS's own
+user folder, links the plugin into your QGIS profile and turns it on, checks the sample
+data and checks QGIS's Python. Nothing else on the computer changes. Safe to run again.
 
-6. **Add the API key** the first time you reach the last step, *Design with AI*: paste it in
-   the box that appears and press *Save key*. QGIS stores it in its encrypted password
-   store (it may ask you to create a QGIS master password).
+*Mac alternative:* `bash scripts/setup_mac.sh` in Terminal does the same.
+
+### 5. Restart QGIS and open the plugin
+Quit QGIS completely (Windows: close the window; Mac: ⌘Q) and open it again.
+Open **Plugins ▸ Healthy Community Designer**. (If it is not in the menu: *Plugins ▸
+Manage and Install Plugins ▸ Installed* → tick **Healthy Community Designer**.)
+
+### 6. Add the API key
+The first time you reach the last step, *Design with AI*, paste the key in the box that
+appears and press *Save key*. QGIS stores it in its encrypted password store (it may ask
+you to create a QGIS master password; remember it).
 
 ### Try it (5 minutes)
 1. *Choose a city* → **Syracuse** → Next.
@@ -73,7 +92,18 @@ troubleshooting section.
 - "Study package not found": the sample data isn't in `data/samples/` (step 3).
 - The *Design with AI* page asks for a community: the assistant works on a community, not
   the whole city (step 2 → *A community*).
-- After updating the code (`git pull`), quit and reopen QGIS.
+- After updating the code (`git pull`, or a new ZIP unzipped over the old folder), quit
+  and reopen QGIS.
+- **Windows: "Could not load qgis_app.dll … An Application Control policy has blocked this
+  file"** when QGIS starts. Windows is blocking QGIS itself, before HCD is involved. On a
+  personal PC this is usually **Smart App Control** (Windows Security ▸ App & browser
+  control ▸ Smart App Control settings); it has no per-app exceptions, so QGIS runs only
+  with it Off, and the change needs a restart. The setup script reports the same block
+  ("Smart App Control (or an IT policy) blocked pyogrio") if it is still enforcing. If
+  the setting says it is managed by your organization, your IT department's policy is
+  blocking QGIS and they need to allow it.
+- Setup stopped with an `[XX]` line: fix what it says and run `install_hcd.py` again.
+  If stuck, send the text from the Python console.
 
 ---
 
@@ -88,8 +118,8 @@ troubleshooting section.
 **Held back in this version** (decision [0016](docs/decisions/0016-tester-release.md)):
 the assistant cannot take private yards or occupied lots (`any_parcel`); the "merge small
 zones" rule is off; Design with AI needs a community, not the whole city. The suitability
-layer is a **placeholder** until the scoring project's deliverable replaces it. Windows and
-Intel Macs are not supported yet.
+layer is a **placeholder** until the scoring project's deliverable replaces it. Intel Macs
+and Windows on ARM are not supported yet (decision [0017](docs/decisions/0017-windows-support.md)).
 
 **Data sent to Anthropic:** requests include summaries of the study area, including
 parcel addresses and owner names from public parcel records.
@@ -128,12 +158,16 @@ QT_QPA_PLATFORM=offscreen python -m pytest packages/hcd-qgis/tests -q
 revision through QGIS's own Processing and checks it matches HCD's geometry.
 
 ### Dev loop in QGIS
-`scripts/link_qgis_plugin.sh` symlinks the plugin; use the *Plugin Reloader* plugin for
-UI changes. Changes in `hcd-core` need a QGIS restart.
+`scripts/install_hcd.py` (any system) or `scripts/link_qgis_plugin.sh` (macOS) links the
+plugin into the QGIS profile; use the *Plugin Reloader* plugin for UI changes. Changes in
+`hcd-core` need a QGIS restart. Side-loaded packages live in `hcd-deps` / `hcd-override`
+under `~/Library/Application Support/QGIS` (macOS) or `%APPDATA%\QGIS` (Windows); see
+`packages/hcd-qgis/hcd_qgis/_paths.py`.
 
 ### More
 - Plugin internals and the wizard pages: [`packages/hcd-qgis/README.md`](packages/hcd-qgis/README.md)
-- Decisions, newest first: [0016](docs/decisions/0016-tester-release.md) tester release ·
+- Decisions, newest first: [0017](docs/decisions/0017-windows-support.md) Windows ·
+  [0016](docs/decisions/0016-tester-release.md) tester release ·
   [0015](docs/decisions/0015-qgis-scripts-revisions-settings.md) scripts, revisions,
   settings · [0014](docs/decisions/0014-ai-design-assistant.md) AI design assistant ·
   [all](docs/decisions/)

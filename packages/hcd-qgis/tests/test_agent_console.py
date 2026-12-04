@@ -124,7 +124,7 @@ def test_ask_runs_in_a_task_and_draws_pending(session, capsys):
     assert session.ws.status()["applied_added_ha"] > 0.2
     path = session.save()
     assert os.path.exists(path) and os.path.exists(path.replace(".gpkg", "_replay.py"))
-    with open(session.log_path) as f:
+    with open(session.log_path, encoding="utf-8") as f:
         kinds = [json.loads(x)["kind"] for x in f]
     assert "tool" in kinds and "confirm" in kinds
 

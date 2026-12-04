@@ -306,7 +306,7 @@ class DesignAgent:
         if not self.log_path:
             return
         os.makedirs(os.path.dirname(os.path.abspath(self.log_path)), exist_ok=True)
-        with open(self.log_path, "a") as f:
+        with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": round(time.time(), 2), "kind": kind, **data},
                                default=str) + "\n")
 
@@ -322,12 +322,12 @@ class DesignAgent:
         if len(p):
             p.to_file(path, layer="design_pending", driver="GPKG")
         stem = os.path.splitext(path)[0]
-        with open(stem + "_replay.py", "w") as f:
+        with open(stem + "_replay.py", "w", encoding="utf-8") as f:
             f.write(self.ws.replay_script())
         applied = [i for i, q in self.ws.proposals.items()
                    if q.status == "applied" and q.geometry is not None]
         if applied:
             inputs = self.ws.export_script_inputs(applied, stem + "_inputs.gpkg")
-            with open(stem + "_qgis.py", "w") as f:
+            with open(stem + "_qgis.py", "w", encoding="utf-8") as f:
                 f.write(self.ws.design_script(applied, inputs))
         return path

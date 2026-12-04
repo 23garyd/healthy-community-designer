@@ -1368,7 +1368,7 @@ class HcdDock(QDockWidget):
         if not path:
             return
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 meta = json.load(f)
             st = DockSettings.from_dict(meta.get("settings") or {})
         except (OSError, ValueError) as e:
@@ -1860,7 +1860,7 @@ class HcdDock(QDockWidget):
                                if self.ctx is not None and self.ctx.is_community
                                and self._custom_area is None else None},
                 "summary_html": self.summary.text()}
-        with open(path.replace(".gpkg", ".json"), "w") as f:
+        with open(path.replace(".gpkg", ".json"), "w", encoding="utf-8") as f:
             json.dump(meta, f, indent=2, default=str)
         self.iface.messageBar().pushMessage(TAG, f"Exported to {path}",
                                             level=Qgis.MessageLevel.Success, duration=6)

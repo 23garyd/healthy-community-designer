@@ -97,7 +97,7 @@ class DelineateTask(QgsTask):
         stamp = time.strftime("%Y%m%d_%H%M%S")
         self.out_path = os.path.join(self.out_dir, f"zones_{stamp}.gpkg")
         self.result.zones.to_file(self.out_path, layer="zones", driver="GPKG")
-        with open(self.out_path.replace(".gpkg", ".json"), "w") as f:
+        with open(self.out_path.replace(".gpkg", ".json"), "w", encoding="utf-8") as f:
             sa = self.ctx.known_study_area
             json.dump({"summary": self.result.summary, "access": self.impact,
                        "package": self.ctx.package,

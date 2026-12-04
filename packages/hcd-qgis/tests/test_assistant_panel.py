@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -86,7 +87,7 @@ def dock():
     mp = pytest.MonkeyPatch()
     mp.setattr(agent_pkg, "make_client", lambda *a, **k: CLIENT)
     mp.setattr(assistant_key, "api_key", lambda: ("test-key", "environment"))
-    out = Path(os.environ.get("TMPDIR", "/tmp")) / "hcd_assistant_test"
+    out = Path(tempfile.gettempdir()) / "hcd_assistant_test"
     out.mkdir(exist_ok=True)
     mp.setattr(agent_console, "runs_dir", lambda: str(out))
     QgsProject.instance().clear()
@@ -267,8 +268,9 @@ def test_script_dialog_and_real_processing_agree(dock, panel, tmp_path, monkeypa
     out = str(tmp_path / "a2.py")
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (out, ""))
     dlg._save()
-    saved = (tmp_path / "a2.py").read_text()
-    assert str(tmp_path / "a2_inputs.gpkg") in saved and (tmp_path / "a2_inputs.gpkg").exists()
+    saved = (tmp_path / "a2.py").read_text(encoding="utf-8")
+    assert repr(str(tmp_path / "a2_inputs.gpkg")) in saved
+    assert (tmp_path / "a2_inputs.gpkg").exists()
     n = len(QgsProject.instance().mapLayers())
     exec(compile(saved, "a2.py", "exec"), {"__name__": "__main__", "print": lambda *a: None})  # noqa: S102
     assert len(QgsProject.instance().mapLayers()) == n + 1
