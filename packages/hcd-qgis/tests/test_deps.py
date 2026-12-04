@@ -158,15 +158,18 @@ def test_spec_name():
 
 
 def test_user_dir_from_profile():
+    n = os.path.normpath   # the function normalises separators for this OS
     assert deps.user_dir_from_profile(
         "/Users/g/Library/Application Support/QGIS/QGIS3/profiles/default/") == \
-        "/Users/g/Library/Application Support/QGIS"
+        n("/Users/g/Library/Application Support/QGIS")
     assert deps.user_dir_from_profile("/opt/qgis-profiles/QGIS3/profiles/work") == \
-        "/opt/qgis-profiles"
-    assert deps.user_dir_from_profile(r"C:\Users\x\AppData\Roaming\QGIS\QGIS3\profiles\default".replace(
-        "\\", "/")) == "C:/Users/x/AppData/Roaming/QGIS"
+        n("/opt/qgis-profiles")
+    assert deps.user_dir_from_profile(
+        "C:/Users/x/AppData/Roaming/QGIS/QGIS3/profiles/default/") == \
+        n("C:/Users/x/AppData/Roaming/QGIS")
     # a custom --profiles-path root without the QGIS3 level stays inside that root
-    assert deps.user_dir_from_profile("/tmp/QGIS-Test-x/profiles/default/") == "/tmp/QGIS-Test-x"
+    assert deps.user_dir_from_profile("/tmp/QGIS-Test-x/profiles/default/") == \
+        n("/tmp/QGIS-Test-x")
     assert deps.user_dir_from_profile("/somewhere/else") == ""
     assert deps.user_dir_from_profile("") == ""
 
