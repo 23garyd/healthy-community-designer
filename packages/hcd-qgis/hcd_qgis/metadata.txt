@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Delineate and validate proposed greenspace zones from a suitability surface, zoning and parcels.
 about=Takes a suitability surface (raster or polygons), restricts it to eligible zoning districts and acquirable parcels, carves out buildings and existing parks, cleans the result into park-shaped zones, checks every zone against a validation gate, and ranks them against a greenspace target. Pre-release.
-version=0.4.0
+version=0.4.1
 author=Gary Ding
 email=garyding5678@gmail.com
 category=Plugins
@@ -15,6 +15,7 @@ deprecated=False
 hasProcessingProvider=no
 tags=greenspace,parks,zoning,planning,health,urban
 changelog=
+  0.4.1 Windows support (decision 0017): side-loaded packages found on Windows; text files read and written as UTF-8 (saving scripts failed on Windows); setup script run from QGIS's Python console on Windows and macOS.
   0.4.0 First tester release (decision 0016): scripts run reliably in QGIS 3.44 and show their steps in plain words; Run in QGIS checks the result; Save as… copies the inputs; Undo for proposals and settings; rejecting a revision restores the original; details box; dark-theme fixes. Held back: private-yard land rule for the assistant, small-zone merge, whole-city AI.
   0.3.0 Road setback from the street right-of-way; merging of small zones; access shown as park area within 400 m with no minimum park size; settings saved with exports and reusable.
   0.2.0 Step-by-step wizard (Back / Next); community-scale study area from census tracts or a boundary layer, with a Near Westside preset (decision 0011).
