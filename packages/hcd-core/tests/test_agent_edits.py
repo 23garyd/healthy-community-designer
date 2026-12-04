@@ -102,7 +102,8 @@ def test_save_design_writes_a_runnable_qgis_script(ws, tmp_path):
     path = agent.save_design(str(tmp_path / "d.gpkg"))
     qs = tmp_path / "d_qgis.py"
     assert qs.exists() and (tmp_path / "d_inputs.gpkg").exists()
-    assert str(tmp_path / "d_inputs.gpkg") in qs.read_text()
+    # the path is written as a Python literal (backslashes escaped on Windows)
+    assert f"INPUTS = {str(tmp_path / 'd_inputs.gpkg')!r}" in qs.read_text(encoding="utf-8")
     assert path.endswith("d.gpkg")
 
 
