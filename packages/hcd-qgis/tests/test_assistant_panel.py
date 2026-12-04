@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -86,7 +87,7 @@ def dock():
     mp = pytest.MonkeyPatch()
     mp.setattr(agent_pkg, "make_client", lambda *a, **k: CLIENT)
     mp.setattr(assistant_key, "api_key", lambda: ("test-key", "environment"))
-    out = Path(os.environ.get("TMPDIR", "/tmp")) / "hcd_assistant_test"
+    out = Path(tempfile.gettempdir()) / "hcd_assistant_test"
     out.mkdir(exist_ok=True)
     mp.setattr(agent_console, "runs_dir", lambda: str(out))
     QgsProject.instance().clear()

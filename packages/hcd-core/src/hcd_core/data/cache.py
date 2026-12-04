@@ -38,7 +38,7 @@ class DiskCache:
         meta_p = self._meta_path(key)
         if not meta_p.exists():
             return None
-        meta = json.loads(meta_p.read_text())
+        meta = json.loads(meta_p.read_text(encoding="utf-8"))
         data_p = meta_p.with_name(meta["file"])
         if not data_p.exists():
             return None
@@ -68,4 +68,4 @@ class DiskCache:
         tmp.replace(data_p)
         meta = {"format": fmt, "file": data_p.name, "geo": isinstance(df, gpd.GeoDataFrame),
                 "provenance": prov.to_dict()}
-        meta_p.write_text(json.dumps(meta, indent=1, default=str))
+        meta_p.write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")

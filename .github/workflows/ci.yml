@@ -47,6 +47,21 @@ jobs:
       - name: Tests
         run: pytest packages/hcd-core/tests packages/hcd-cli/tests -q
 
+  windows:
+    # testers use Windows too (decision 0017). No PYTHONUTF8 on purpose: the runner's
+    # cp1252 code page catches text files opened without encoding="utf-8".
+    name: hcd-core on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install hcd-core pinned to QGIS 3.44's versions
+        run: pip install -c packages/hcd-core/constraints-qgis-3.44.txt -e "packages/hcd-core[dev,agent]" -e packages/hcd-cli
+      - name: Tests
+        run: pytest packages/hcd-core/tests packages/hcd-cli/tests packages/hcd-qgis/tests/test_paths.py packages/hcd-qgis/tests/test_settings.py -q
+
   lint:
     name: ruff
     runs-on: ubuntu-latest

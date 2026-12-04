@@ -32,7 +32,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     sa = KNOWN_AREAS[a.area]
     if a.osm_parks_json:
-        saved = json.loads(Path(a.osm_parks_json).read_text())
+        saved = json.loads(Path(a.osm_parks_json).read_text(encoding="utf-8"))
         parks_mod.overpass = lambda q, *x, **k: (saved, "file:" + a.osm_parks_json)
     prov = default_providers(DiskCache(ROOT / "data" / "cache"))
     prov.pop("ped_network")  # not used by the zone designer
@@ -44,7 +44,8 @@ def main() -> None:
     for name, r in prof.results.items():
         if len(r.data):
             r.gdf.to_file(out, layer=name, driver="GPKG")
-    out.with_suffix(".json").write_text(json.dumps(prof.to_dict(), indent=2, default=str))
+    out.with_suffix(".json").write_text(json.dumps(prof.to_dict(), indent=2, default=str),
+                                       encoding="utf-8")
     print(json.dumps({"gaps": prof.gaps, "layers": list(prof.results)}, indent=2))
 
 

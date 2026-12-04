@@ -44,7 +44,7 @@ def sibling_quality(package: str) -> list[dict]:
 
     p = os.path.splitext(package)[0] + "_quality.json"
     try:
-        with open(p) as f:
+        with open(p, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return []
@@ -57,7 +57,7 @@ def sibling_zoning_codes(package: str) -> dict:
 
     p = os.path.splitext(package)[0] + "_zoning_codes.json"
     try:
-        with open(p) as f:
+        with open(p, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}

@@ -74,3 +74,4 @@ spikes/
 *.gpkg-wal
 *.aux.xml
 .fuse_hidden*
+scripts/env_check_*.json
