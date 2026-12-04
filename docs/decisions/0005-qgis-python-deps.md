@@ -1,6 +1,7 @@
 # 0005 · QGIS embedded Python can carry the HCD stack — with a pinned side-load
 
-**Status:** accepted for QGIS 3.44 (macOS) · 4.2 pending · **Date:** 2026-09-28
+**Status:** accepted for QGIS 3.44 (macOS) · 4.2 pending · **Date:** 2026-09-28 ·
+**Extended by** [0017](0017-windows-support.md) (Windows) and [0018](0018-one-zip-first-run-setup.md): the plugin now installs the side-load itself, on any OS.
 **Source:** SOW M0 risk "scientific stack inside QGIS's interpreter"; spike 002
 (spike deleted; evidence `docs/decisions/evidence/0005-env_check_3_44_14.json`).
 Tooling kept: `scripts/install_qgis_deps.sh` (the recipe below) and

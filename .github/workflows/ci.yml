@@ -32,6 +32,8 @@ jobs:
           echo "no QGIS imports in hcd-core"
       - name: Tests (runtime guard + offline provider/describe/CLI suite)
         run: pytest packages/hcd-core/tests packages/hcd-cli/tests -q
+      - name: Plugin first-run setup logic + ZIP build (no QGIS needed; decision 0018)
+        run: pytest packages/hcd-qgis/tests/test_deps.py -q
 
   qgis-bundled:
     # the same tests against the library versions QGIS 3.44 LTR bundles (decision 0016)
@@ -60,7 +62,7 @@ jobs:
       - name: Install hcd-core pinned to QGIS 3.44's Windows versions
         run: pip install -c packages/hcd-core/constraints-qgis-3.44-windows.txt -e "packages/hcd-core[dev,agent]" -e packages/hcd-cli
       - name: Tests
-        run: pytest packages/hcd-core/tests packages/hcd-cli/tests packages/hcd-qgis/tests/test_paths.py packages/hcd-qgis/tests/test_settings.py -q
+        run: pytest packages/hcd-core/tests packages/hcd-cli/tests packages/hcd-qgis/tests/test_paths.py packages/hcd-qgis/tests/test_settings.py packages/hcd-qgis/tests/test_deps.py -q
 
   lint:
     name: ruff
