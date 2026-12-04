@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Side-load the packages QGIS doesn't bundle, per decision 0005.
-# Prototype of the M3 first-run installer. macOS / Apple Silicon / QGIS 3.44 LTR only
+# SUPERSEDED by the plugin's own first-run setup (hcd_qgis/deps.py, decision 0018);
+# kept for reference. Prototype of the M3 first-run installer. macOS / Apple Silicon / QGIS 3.44 LTR only
 # (verified against 3.44.14). Re-verify with scripts/qgis_env_check.py after running.
 #
 #   bash scripts/install_qgis_deps.sh            # install / refresh

@@ -1,0 +1,44 @@
+name: Release plugin ZIP
+
+# Builds hcd_qgis-<version>.zip (plugin + hcd_core + Syracuse sample) and attaches it to
+# the GitHub release, so testers install one file with "Install from ZIP" (decision 0018).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach the ZIP to"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  plugin-zip:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag matches metadata.txt
+        run: |
+          v=$(python -c "import configparser as c; p=c.ConfigParser(interpolation=None); p.read('packages/hcd-qgis/hcd_qgis/metadata.txt'); print(p['general']['version'])")
+          [ "${TAG#v}" = "$v" ] || { echo "::error::tag $TAG but metadata.txt says $v"; exit 1; }
+      - name: Sample data (this release, else the newest release that has it)
+        run: |
+          gh release download "$TAG" -p hcd-sample-data-syracuse.zip -R "$GITHUB_REPOSITORY" || \
+          for t in $(gh release list -R "$GITHUB_REPOSITORY" --json tagName -q '.[].tagName'); do
+            gh release download "$t" -p hcd-sample-data-syracuse.zip -R "$GITHUB_REPOSITORY" && break
+          done
+          test -f hcd-sample-data-syracuse.zip
+      - name: Build
+        run: python scripts/build_plugin_zip.py --samples hcd-sample-data-syracuse.zip
+      - name: Attach to the release
+        run: gh release upload "$TAG" dist/hcd_qgis-*.zip --clobber -R "$GITHUB_REPOSITORY"

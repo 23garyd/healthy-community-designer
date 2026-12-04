@@ -2,7 +2,8 @@
 
 Promoted from spike 002 (decision 0005). Re-run on every new QGIS release we support -
 the bundled package set, and so the hcd-override list, can change between point releases.
-scripts/install_hcd.py runs it at the end of setup (decision 0017).
+For testers the plugin's setup window (Copy report) replaces it (decision 0018); this
+stays as a developer tool.
 
 Run it:
   * QGIS: Plugins > Python Console > Show Editor > Open Script... > this file > Run
@@ -48,13 +49,16 @@ OPTIONAL = {"duckdb", "pandana", "pulp"}
 
 
 def _add_side_load_paths() -> None:
-    """Mirror hcd-qgis's loader: hcd-override prepended, hcd-deps appended."""
-    base = os.path.dirname(_deps_dir())
-    ov, deps = os.path.join(base, "hcd-override"), _deps_dir()
-    if os.path.isdir(ov) and ov not in sys.path:
-        sys.path.insert(0, ov)
-    if os.path.isdir(deps) and deps not in sys.path:
-        sys.path.append(deps)
+    """Mirror hcd_qgis/deps.py add_paths(): override folders prepended, deps appended,
+    the 0.4.2 per-Python folders first, then the 0.4.0/0.4.1 ones."""
+    base = _deps_base()
+    root = os.path.join(base, "hcd", f"py{sys.version_info[0]}.{sys.version_info[1]}")
+    for ov in (os.path.join(base, "hcd-override"), os.path.join(root, "override")):
+        if os.path.isdir(ov) and ov not in sys.path:
+            sys.path.insert(0, ov)
+    for d in (os.path.join(root, "deps"), _deps_dir()):
+        if os.path.isdir(d) and d not in sys.path:
+            sys.path.append(d)
 
 
 def _qgis_info() -> dict:
@@ -79,7 +83,7 @@ def _probe(mod: str) -> dict:
 
 
 def _deps_base() -> str:
-    """Same as packages/hcd-qgis/hcd_qgis/_paths.py (kept in step by hand)."""
+    """QGIS's per-user folder; same rule as hcd_qgis/deps.py qgis_user_dir()."""
     env = os.environ.get("HCD_QGIS_DEPS_BASE", "").strip()
     if env:
         return env
@@ -204,8 +208,8 @@ def run(write: bool = True) -> dict:
     report["hcd_deps_dir"] = _deps_dir()
     report["hcd_deps_on_path"] = _deps_dir() in sys.path
     if required_missing:
-        lines.append("Install with scripts/install_hcd.py (run it in QGIS's Python console),")
-        lines.append(f"which puts packages into {_deps_dir()}; then restart QGIS and re-run.")
+        lines.append("Install them with the plugin's setup window (Plugins > Healthy Community")
+        lines.append("Designer > Set up Python packages...), then restart QGIS and re-run.")
     report["text"] = "\n".join(lines)
 
     if write:

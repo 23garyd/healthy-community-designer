@@ -23,14 +23,24 @@ def repo_root() -> str:
     return os.path.normpath(os.path.join(here, "..", "..", ".."))
 
 
+def sample_dirs() -> list[str]:
+    """Where study packages may be, first match wins: ``HCD_SAMPLES_DIR``; inside the
+    plugin (the release ZIP ships them — decision 0018); the repo's data/samples (dev)."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    out = [os.environ.get("HCD_SAMPLES_DIR", ""), os.path.join(here, "data", "samples"),
+           os.path.join(repo_root(), "data", "samples")]
+    return [d for d in out if d]
+
+
 def sample_package() -> str:
     """Syracuse within its city limits (decision 0009); the older Near Westside circle is
     a fallback."""
-    d = os.path.join(repo_root(), "data", "samples")
+    dirs = sample_dirs()
     for name in ("syracuse_city.gpkg", "syracuse_nws.gpkg"):
-        if os.path.exists(os.path.join(d, name)):
-            return os.path.join(d, name)
-    return os.path.join(d, "syracuse_city.gpkg")
+        for d in dirs:
+            if os.path.exists(os.path.join(d, name)):
+                return os.path.join(d, name)
+    return os.path.join(dirs[-1], "syracuse_city.gpkg")
 
 
 def sibling_raster(package: str) -> str | None:

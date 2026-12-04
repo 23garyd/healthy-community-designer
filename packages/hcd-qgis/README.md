@@ -6,18 +6,22 @@ All geometry logic lives in `hcd_core.engine.zoning` (decision 0009).
 
 GPL-2.0-or-later, because it imports PyQGIS ([decision 0003](../../docs/decisions/0003-license-split.md)).
 
-## Install (dev, macOS)
+## Install
 
-```bash
-bash scripts/link_qgis_plugin.sh          # symlinks hcd_qgis into the QGIS profile
-python scripts/make_sample_data.py        # (only if data/samples/*.gpkg is missing)
-```
-Restart QGIS → Plugins ▸ Manage ▸ Installed → tick **Healthy Community Designer**.
-Use *Plugin Reloader* for the edit loop.
+Testers: `hcd_qgis-<version>.zip` from the release → *Plugins ▸ Manage and Install
+Plugins ▸ Install from ZIP* on any OS. The ZIP carries `hcd_core` (`_core/`) and the
+Syracuse sample (`data/samples/`); `scripts/build_plugin_zip.py` builds it.
 
-The plugin's `__init__.py` prepends `packages/hcd-core/src` (via the symlink's real path),
-prepends `hcd-override` and appends `hcd-deps` ([decision 0005](../../docs/decisions/0005-qgis-python-deps.md)).
-The zone designer itself needs only what QGIS 3.44 bundles (geopandas, shapely, GDAL).
+Dev (macOS): `bash scripts/link_qgis_plugin.sh` symlinks `hcd_qgis` into the QGIS profile;
+restart QGIS → Plugins ▸ Manage ▸ Installed → tick **Healthy Community Designer**. Use
+*Plugin Reloader* for the edit loop. In a checkout `__init__.py` prepends
+`packages/hcd-core/src` (via the symlink's real path) instead of `_core/`.
+
+**Python packages** ([decision 0018](../../docs/decisions/0018-one-zip-first-run-setup.md)):
+opening the panel runs `deps.check()`; if anything the core needs is missing, broken or
+the wrong version, `setup_dialog.SetupDialog` explains it and installs it with pip into
+`<QGIS user folder>/hcd/py3.X/{override,deps}` — override prepended to `sys.path`, deps
+appended. The 0.4.0 macOS folders `hcd-override` / `hcd-deps` are still read.
 
 ## Workflow in the dock
 
