@@ -268,8 +268,9 @@ def test_script_dialog_and_real_processing_agree(dock, panel, tmp_path, monkeypa
     out = str(tmp_path / "a2.py")
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (out, ""))
     dlg._save()
-    saved = (tmp_path / "a2.py").read_text()
-    assert str(tmp_path / "a2_inputs.gpkg") in saved and (tmp_path / "a2_inputs.gpkg").exists()
+    saved = (tmp_path / "a2.py").read_text(encoding="utf-8")
+    assert repr(str(tmp_path / "a2_inputs.gpkg")) in saved
+    assert (tmp_path / "a2_inputs.gpkg").exists()
     n = len(QgsProject.instance().mapLayers())
     exec(compile(saved, "a2.py", "exec"), {"__name__": "__main__", "print": lambda *a: None})  # noqa: S102
     assert len(QgsProject.instance().mapLayers()) == n + 1
