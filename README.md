@@ -94,6 +94,12 @@ troubleshooting section.
   the whole city (step 2 → *A community*).
 - After updating the code (`git pull`, or a new ZIP unzipped over the old folder), quit
   and reopen QGIS.
+- **Windows: "Could not load qgis_app.dll … An Application Control policy has blocked this
+  file"** when QGIS starts. Windows is blocking QGIS itself, before HCD is involved. On a
+  personal PC this is usually **Smart App Control** (Windows Security ▸ App & browser
+  control ▸ Smart App Control settings); it has no per-app exceptions, so QGIS runs only
+  with it Off. If that setting says it is managed by your organization, or is already
+  Off, your IT department's policy is blocking QGIS and they need to allow it.
 - Setup stopped with an `[XX]` line: fix what it says and run `install_hcd.py` again.
   If stuck, send the text from the Python console.
 
