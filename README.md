@@ -98,8 +98,10 @@ troubleshooting section.
   file"** when QGIS starts. Windows is blocking QGIS itself, before HCD is involved. On a
   personal PC this is usually **Smart App Control** (Windows Security ▸ App & browser
   control ▸ Smart App Control settings); it has no per-app exceptions, so QGIS runs only
-  with it Off. If that setting says it is managed by your organization, or is already
-  Off, your IT department's policy is blocking QGIS and they need to allow it.
+  with it Off, and the change needs a restart. The setup script reports the same block
+  ("Smart App Control (or an IT policy) blocked pyogrio") if it is still enforcing. If
+  the setting says it is managed by your organization, your IT department's policy is
+  blocking QGIS and they need to allow it.
 - Setup stopped with an `[XX]` line: fix what it says and run `install_hcd.py` again.
   If stuck, send the text from the Python console.
 

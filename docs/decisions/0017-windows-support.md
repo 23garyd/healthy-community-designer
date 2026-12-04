@@ -37,8 +37,10 @@ for Windows turned up three problems beyond the guide:
   download, code folder); everything after the plugin opens is identical.
 - Every QGIS point release is still a dependency change (0005): re-run the env check on
   both systems and keep the evidence in `docs/decisions/evidence/`.
-- `constraints-qgis-3.44.txt` holds the macOS bundle's versions; if Windows bundles
-  different ones, CI should test both sets.
+- CI tests hcd-core against both bundles: macOS (`constraints-qgis-3.44.txt`) and
+  Windows (`constraints-qgis-3.44-windows.txt`).
+- Tester checklist gains a first question: does QGIS itself start? Smart App Control
+  or an IT code-integrity policy stops it before HCD is involved.
 - Still to verify on Windows hardware: the full 5-minute test, *Run in QGIS*, Save
   design (GeoPackage locking), and the Claude API from a university network.
 
@@ -46,4 +48,21 @@ for Windows turned up three problems beyond the guide:
 - Offline: hcd-core and hcd-cli tests plus the new path tests pass on Linux (155).
 - `install_hcd.py` end to end against a stand-in QGIS module on Linux: pip install of
   `anthropic` into `hcd-deps`, plugin link, plugin setting, env check.
-- Windows (QGIS 3.44.16, OSGeo4W `.msi`): *pending — see `evidence/0017-*`.*
+- **Windows 11 x64, QGIS 3.44.16 (OSGeo4W `.msi`), 2026-12-03, Gary's laptop.**
+  `install_hcd.py` run from the console editor (*Open Script ▸ Run*): found QGIS's own
+  Python 3.12 and pip (`apps\Python312\python.exe`), installed anthropic 2.17.0 into
+  `%APPDATA%\QGIS\hcd-deps`, linked the plugin with a junction, turned it on, found the
+  sample data. QGIS's editor runs the file with `read_text()` (system code page), so
+  the ASCII rule is needed. Bundled on Windows: numpy 2.5.4, pandas 3.1.0, shapely
+  2.2.0, pyproj 3.8.0, GDAL 3.13.3, geopandas 1.2.0, requests 2.34.2, duckdb 2.0.0,
+  networkx 3.7 — newer than the macOS bundle, so CI's Windows job uses
+  `constraints-qgis-3.44-windows.txt`. pydantic imported without an override.
+- **Smart App Control blocks QGIS.** First `qgis_app.dll`, then pyogrio's `_ogr` DLL
+  (Code Integrity events 3033/3077, policy `{0283ac0f-…}`, Smart App Control's
+  built-in policy). It kept enforcing (`VerifiedAndReputablePolicyState = 1`) after the
+  Windows Security page showed Off. HCD cannot run with it on, and it has no per-app
+  exception. The setup script now names the block; the README explains the fix.
+- **Running setup twice in one QGIS session failed on Windows**: QGIS had the
+  anthropic stack's compiled files open, so `pip --upgrade --target` could not replace
+  them. Setup now keeps an existing install, and says to restart QGIS if pip still
+  meets locked files.

@@ -11,7 +11,8 @@
 #   2. installs the one Python package QGIS does not include (anthropic, for
 #      Design with AI) into HCD's own folder - nothing else on the computer changes.
 #      If this QGIS ships a broken pydantic (QGIS 3.44.14 on macOS did), it also
-#      installs a matching pair into hcd-override;
+#      installs a matching pair into hcd-override. An existing install is kept: to
+#      reinstall, quit QGIS, delete the hcd-deps folder, and run this again;
 #   3. links the plugin into your QGIS profile (a directory junction on Windows, a
 #      symlink on macOS - no administrator rights needed), and turns it on;
 #   4. checks the sample data;
@@ -219,8 +220,27 @@ def pip_install(pip, cross, env, target, packages, no_deps=False):
     code, out = _run(cmd, env)
     if code != 0:
         print(out[-3000:])
+        if any(s in out for s in ("PermissionError", "WinError 5", "WinError 32",
+                                  "Access is denied", "being used by another process")):
+            fail("Windows has these files open in QGIS, so pip cannot replace them. "
+                 "Quit QGIS, open it again, and run this setup before opening the plugin.")
         fail("pip could not install {} (output above). Check the internet "
              "connection, then run this again.".format(", ".join(packages)))
+
+
+def installed_version(folder, dist):
+    """Version of ``dist`` installed in ``folder`` (from its .dist-info), else None."""
+    want = dist.lower().replace("-", "_")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return None
+    for n in names:
+        if n.endswith(".dist-info"):
+            name, _, ver = n[:-10].rpartition("-")
+            if name.lower().replace("-", "_") == want:
+                return ver
+    return None
 
 
 def _import_fresh(name):
@@ -325,6 +345,12 @@ def install_packages():
             sys.path.insert(0, override)
         restart_needed = True
 
+    have = installed_version(deps, "anthropic")
+    if have:
+        # Already there. Do not reinstall: on Windows QGIS may have its compiled
+        # files open, and pip cannot replace them until QGIS restarts.
+        ok(f"anthropic {have} already installed in {deps}")
+        return
     pip_install(pip, cross, env, deps, HCD_PACKAGES)
     try:
         m = _import_fresh("anthropic")
@@ -355,12 +381,19 @@ def run_env_check(repo):
     with open(path, encoding="utf-8") as f:
         exec(compile(f.read(), path, "exec"), ns)
     rep = ns["run"](write=True)
+    if rep.get("written_to"):
+        ok("environment report saved: {}".format(rep["written_to"]))
+    blocked = [m for m, v in rep["modules"].items()
+               if not v["ok"] and "Application Control" in v.get("error", "")]
+    if blocked:
+        fail("Windows Smart App Control (or an IT policy) blocked {}. HCD cannot work "
+             "until it is allowed: Windows Security > App & browser control > Smart App "
+             "Control settings > Off, then restart the computer and run this again. On "
+             "a computer managed by IT, ask them to allow QGIS.".format(", ".join(blocked)))
     if rep.get("required_missing"):
         warn("environment check: missing {}".format(", ".join(rep["required_missing"])))
     else:
         ok("environment check: everything HCD needs imports in this QGIS")
-    if rep.get("written_to"):
-        ok("environment report saved: {}".format(rep["written_to"]))
 
 
 def main():
