@@ -1,16 +1,11 @@
-                              LICENCE — NOT YET GRANTED
+                         LICENCE — NOT YET GRANTED
 
-This repository's licence structure is PROPOSED and has not been approved. See
-docs/decisions/0003-license-split.md and SOW §5.3 / risk R10.
+The source in this repository is published so it can be read and evaluated. No
+licence to use, copy, modify or redistribute it is granted yet. The proposed licence
+structure below has not been approved; see docs/decisions/0003-license-split.md and
+SOW §5.3 / risk R10.
 
-Blocked on:
-  · professor sign-off on the open-core split                     (SOW §10 Q8)
-  · RoundaboutDesigner IP status with the university technology
-    transfer office — it originated as coursework                 (SOW §10 Q10)
-  · contractor vs co-founder terms and equity                     (SOW §10 Q11)
-
-Until those are settled this repository stays PRIVATE and no licence is granted to
-anyone. Proposed structure, for reference:
+Proposed structure, for reference:
 
   packages/hcd-core   Apache-2.0            (full text: LICENSES/LICENSE-Apache-2.0.txt)
   packages/hcd-qgis   GPL-2.0-or-later      (full text: LICENSES/LICENSE-GPL-2.0.txt)
@@ -20,4 +15,4 @@ anyone. Proposed structure, for reference:
 To grant: replace this file with the Apache-2.0 text, add the GPL text as
 packages/hcd-qgis/LICENSE, add SPDX headers, and update decision 0003 to accepted.
 
-Copyright (c) 2026 Gary Ding. All rights reserved pending the above.
+Copyright (c) 2026 Gary Ding. All rights reserved until a licence is granted.

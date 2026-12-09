@@ -12,9 +12,10 @@ and the plugin installs the Python packages it needs itself (decisions
 [0017](docs/decisions/0017-windows-support.md), [0018](docs/decisions/0018-one-zip-first-run-setup.md)).
 The step-by-step **user guide** (Word) is in [`docs/user-guide/`](docs/user-guide/).
 
-> **Private repository.** The licence split and IP ownership are not settled yet
-> (SOW §5.3, risk R10). Keep this repository private and do not add outside contributors
-> until the university's technology transfer office has been consulted.
+> **Source available, licence pending.** The code is public so it can be read and
+> evaluated, but no open-source licence has been granted yet: the licence split is still
+> being decided (SOW §5.3, risk R10, [decision 0003](docs/decisions/0003-license-split.md)).
+> Outside contributions are not accepted until it is.
 
 ---
 
