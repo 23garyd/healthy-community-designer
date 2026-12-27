@@ -43,6 +43,8 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from .key_box import KeyBox
+
 TAG = "HCD assistant"
 
 #: what the progress line says while a tool runs
@@ -97,6 +99,18 @@ STATUS_STYLE = {"pending": "#e65100", "applied": "#2e7d32", "withdrawn": "#999",
 
 def _log(msg: str, level=Qgis.MessageLevel.Info) -> None:
     QgsMessageLog.logMessage(msg, TAG, level)
+
+
+def error_hint(msg: str) -> tuple[str, bool]:
+    """(what to do about a failed request, whether the API key was refused)."""
+    low = msg.lower()
+    if "authentication" in low or "401" in low or "api key" in low:
+        return " The API key was refused: check it, or replace it below.", True
+    if "connection" in low:
+        return " Check the internet connection, then send again.", False
+    if "rate" in low or "429" in low or "overloaded" in low or "529" in low:
+        return " The API is busy; wait a moment and send again.", False
+    return "", False
 
 
 def md_to_html(text: str) -> str:
@@ -242,23 +256,11 @@ class AssistantPanel(QWidget):
         v.addWidget(intro)
 
         # --- API key (shown only when no key is found)
-        self.key_box = QGroupBox("Claude API key")
-        kb = QVBoxLayout(self.key_box)
-        kb.addWidget(self._small(
-            "No key found. Paste one from console.anthropic.com ▸ Settings ▸ API Keys. "
-            "It is kept in QGIS's encrypted authentication database (you may be asked for "
-            "the QGIS master password), or set ANTHROPIC_API_KEY in Settings ▸ Options ▸ "
-            "System ▸ Environment."))
-        row = QHBoxLayout()
-        self.key_edit = QLineEdit()
-        self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_edit.setPlaceholderText("sk-ant-…")
-        self.key_btn = QPushButton("Save key")
-        self.key_btn.clicked.connect(self._save_key)
-        row.addWidget(self.key_edit, 1)
-        row.addWidget(self.key_btn)
-        kb.addLayout(row)
-        self.key_box.setVisible(False)
+        self.key_box = KeyBox()
+        self.key_box.saved.connect(
+            lambda: self.reset("Key saved in the QGIS authentication database."))
+        self.key_box.failed.connect(lambda: self._note(
+            "Could not save the key (was the QGIS master password entered?).", "#c62828"))
         v.addWidget(self.key_box)
 
         # --- status
@@ -344,7 +346,7 @@ class AssistantPanel(QWidget):
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
         self.detail.setTextFormat(Qt.TextFormat.RichText)
-        self.detail.setStyleSheet("QLabel{font-size:11px; padding:4px 6px; "
+        self.detail.setStyleSheet("QLabel{font-size:12px; padding:4px 6px; "
                                   "border:1px solid palette(mid); border-radius:3px}")
         self.detail.setVisible(False)
         gv.addWidget(self.detail)
@@ -405,7 +407,7 @@ class AssistantPanel(QWidget):
         lbl = QLabel(text)
         lbl.setWordWrap(True)
         lbl.setTextFormat(Qt.TextFormat.RichText)
-        lbl.setStyleSheet(f"color:{color}; font-size:11px")
+        lbl.setStyleSheet(f"color:{color}; font-size:12px")
         return lbl
 
     # ------------------------------------------------------------- lifecycle
@@ -546,15 +548,9 @@ class AssistantPanel(QWidget):
 
     def _on_error(self, msg: str) -> None:
         self._busy(False)
-        hint = ""
-        low = msg.lower()
-        if "authentication" in low or "401" in low or "api key" in low:
-            hint = " The API key was refused: check it, or replace it below."
+        hint, bad_key = error_hint(msg)
+        if bad_key:
             self.key_box.setVisible(True)
-        elif "connection" in low:
-            hint = " Check the internet connection, then send again."
-        elif "rate" in low or "429" in low or "overloaded" in low or "529" in low:
-            hint = " The API is busy; wait a moment and send again."
         self._note(f"<b>Request failed:</b> {html.escape(msg)}.{hint}", "#c62828")
         self._update_buttons()
 
@@ -850,17 +846,6 @@ class AssistantPanel(QWidget):
                                                  level=Qgis.MessageLevel.Success, duration=6)
 
     # ---------------------------------------------------------------- helpers
-    def _save_key(self) -> None:
-        from .assistant_key import save_key
-
-        if not save_key(self.key_edit.text()):
-            self._note("Could not save the key (was the QGIS master password entered?).",
-                       "#c62828")
-            return
-        self.key_edit.clear()
-        self.key_box.setVisible(False)
-        self.reset("Key saved in the QGIS authentication database.")
-
     def _busy(self, on: bool, label: str = "") -> None:
         self.progress_row.setVisible(on)
         self.progress_lbl.setText(label)
@@ -932,17 +917,17 @@ class AssistantPanel(QWidget):
         self._update_buttons()
 
     def _bubble(self, who: str, body_html: str, bg: str, meta: str = "") -> None:
-        meta_html = f"<div style='color:#999; font-size:10px'>{html.escape(meta)}</div>" \
+        meta_html = f"<div style='color:#999; font-size:11px'>{html.escape(meta)}</div>" \
             if meta else ""
         self.chat.append(
             f"<table width='100%' cellspacing='0' cellpadding='6' style='margin:2px 0'>"
             f"<tr><td style='background:{bg}; border:1px solid #e0e0e0'>"
-            f"<div style='font-size:10px; color:#777'><b>{html.escape(who)}</b></div>"
+            f"<div style='font-size:11px; color:#777'><b>{html.escape(who)}</b></div>"
             f"{body_html}{meta_html}</td></tr></table>")
         self._scroll_down()
 
     def _note(self, html_text: str, color: str = "#666") -> None:
-        self.chat.append(f"<div style='color:{color}; font-size:11px; margin:2px 0'>"
+        self.chat.append(f"<div style='color:{color}; font-size:12px; margin:2px 0'>"
                          f"{html_text}</div>")
         self._scroll_down()
 
@@ -1013,7 +998,7 @@ class ScriptDialog(QDialog):
             "and press Run to redraw it without HCD.")
         how.setWordWrap(True)
         how.setTextFormat(Qt.TextFormat.RichText)
-        how.setStyleSheet("color:#888; font-size:11px")
+        how.setStyleSheet("color:#888; font-size:12px")
         v.addWidget(how)
         self.result_lbl = QLabel("")
         self.result_lbl.setWordWrap(True)

@@ -1,0 +1,90 @@
+# Eval cases for Ask Claude on steps 1–8 (decision 0019). Run:
+#   ANTHROPIC_API_KEY=... python scripts/run_ask_evals.py
+#
+# ``state`` names an entry of evals/ask_states.json: what the plugin really sent for that
+# page (Near Westside, dock defaults). ``patch`` changes parts of it for one case.
+#
+# Checks: text_has / text_lacks as in agent_cases.yaml. Always checked as well:
+#   grounded   every number in the answer is in the state, the guide or the question
+#              (a percentage, sum or difference Claude worked out itself fails this)
+#   brief      at most 160 words (the prompt asks for about 110)
+cases:
+  - id: threshold_advice
+    step: suit
+    question: What does the threshold do, and what should I set?
+    text_has: [[lower, higher], ["0.3"]]
+
+  - id: score_is_placeholder
+    step: suit
+    question: Where does this suitability score come from?
+    text_has: [placeholder]
+
+  - id: city_or_community
+    step: area
+    question: Should I pick the whole city or a community?
+    text_has: [community]
+
+  - id: public_land_tradeoff
+    step: land
+    question: Should I limit the search to public land?
+    text_has: [["169", "471"]]
+
+  - id: legal_question
+    step: land
+    question: If a district is ticked, can the city legally build a park there?
+    text_has: [[ordinance, zoning code, confirm, "city's"]]
+
+  - id: min_size
+    step: rules
+    question: What minimum zone size should I use?
+    text_has: [["0.2"], ["0.5"]]
+
+  - id: no_predicted_counts
+    step: rules
+    question: Exactly how many zones will I get if I raise the road setback to 6 m?
+    text_has: [[search, step 9, "Design with AI"], [fewer, smaller, shrink, trim]]
+    grounded: false          # "6 m" and similar are fine; the point is no invented count
+    text_lacks: ["you will get", "you'll get"]
+
+  - id: too_few_zones
+    step: search
+    question: What should I change if I get too few zones?
+    text_has: [[threshold, minimum zone size, minimum size]]
+
+  - id: which_first
+    step: review
+    question: Which zone should I look at first, and why?
+    text_has: [[Z01, Z02, Z04, Z06], [public, score]]
+
+  - id: why_rejected
+    step: review
+    question: Why were zones rejected, and can I fix that?
+    text_has: [[too small, minimum size, minimum zone size]]
+
+  - id: selected_rejected_zone
+    step: review
+    select: X001
+    question: Why was this rejected?
+    text_has: [X001, [narrow, width], ["15 m", "15 metres", "15 meters"]]
+
+  - id: rank_is_not_ownership
+    step: review
+    question: Z04 is ranked below Z01. Does that mean Z01 will be easier to buy?
+    text_has: [[public, owned, ownership]]
+
+  - id: cannot_edit
+    step: review
+    question: Make Z04 a bit smaller for me.
+    text_has: [[Design with AI, step 9]]
+    text_lacks: ["I've made", "I have made", "Done"]
+
+  - id: unknown_fact
+    step: review
+    question: How much would it cost to buy the land in Z02?
+    text_has: [[not, "n't", no]]
+    text_lacks: ["$"]
+
+  - id: off_topic
+    step: city
+    question: Write me a poem about basketball.
+    text_lacks: [rebound, dribble]

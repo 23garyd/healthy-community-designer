@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
@@ -50,8 +51,8 @@ class WizardPage:
             return str(e)
 
 
-CHIP = ("QToolButton{border:1px solid #bbb; border-radius:11px; min-width:20px; "
-        "min-height:20px; font-size:11px; color:#666; background:#f4f4f4}"
+CHIP = ("QToolButton{border:1px solid #bbb; border-radius:13px; min-width:24px; "
+        "min-height:24px; font-size:13px; color:#666; background:#f4f4f4}"
         "QToolButton:checked{background:#2e7d32; color:white; border-color:#2e7d32;"
         "font-weight:bold}"
         "QToolButton[done='true']{background:#c8e6c9; color:#1b5e20; border-color:#81c784}"
@@ -80,14 +81,22 @@ class Wizard(QWidget):
         v.addWidget(bar)
 
         self.step_lbl = QLabel()
-        self.step_lbl.setStyleSheet("color:#888; font-size:11px; padding:0 8px")
+        self.step_lbl.setStyleSheet("color:#888; font-size:12px; padding:0 8px")
         v.addWidget(self.step_lbl)
         self.title_lbl = QLabel()
-        self.title_lbl.setStyleSheet("font-size:15px; font-weight:bold; padding:0 8px 2px 8px")
+        self.title_lbl.setStyleSheet("font-size:18px; font-weight:bold; padding:0 8px 2px 8px")
         v.addWidget(self.title_lbl)
 
+        # the page, and under it an optional panel shared by all steps (``set_helper``);
+        # the user can drag the line between them
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.setChildrenCollapsible(False)
         self.stack = QStackedWidget()
-        v.addWidget(self.stack, 1)
+        self.stack.setMinimumHeight(120)
+        self.split.addWidget(self.stack)
+        self.split.setStretchFactor(0, 1)
+        self.helper: QWidget | None = None
+        v.addWidget(self.split, 1)
 
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
@@ -95,7 +104,7 @@ class Wizard(QWidget):
         v.addWidget(line)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
-        self.hint.setStyleSheet("color:#c77700; font-size:11px; padding:0 8px")
+        self.hint.setStyleSheet("color:#c77700; font-size:12px; padding:0 8px")
         v.addWidget(self.hint)
         nav = QHBoxLayout()
         nav.setContentsMargins(8, 2, 8, 8)
@@ -138,6 +147,18 @@ class Wizard(QWidget):
         """Call once every page is added."""
         self._chips_row.addStretch(1)
         self._show(self.index)
+
+    def set_helper(self, widget: QWidget) -> None:
+        """A panel shown under the page on every step (Ask Claude, decision 0019)."""
+        self.helper = widget
+        self.split.addWidget(widget)
+        self.split.setStretchFactor(1, 0)
+
+    def set_helper_height(self, h: int) -> None:
+        total = self.split.height()
+        if self.helper is not None and total > 0:
+            h = min(h, max(total - 120, 60))
+            self.split.setSizes([total - h, h])
 
     # ------------------------------------------------------------------ state
     @property

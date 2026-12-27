@@ -20,6 +20,7 @@ class HcdPlugin:
         self.action = None
         self.setup_action = None
         self.dock = None
+        self._column_before = None   # width of QGIS's own column before HCD joined it
 
     def initGui(self):
         icon = QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
@@ -83,10 +84,52 @@ class HcdPlugin:
                     level=Qgis.MessageLevel.Critical, duration=15)
                 self.action.setChecked(False)
                 raise
+            from . import placement
+
             self.dock = HcdDock(self.iface, self.iface.mainWindow())
-            self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
-            self.dock.visibilityChanged.connect(self.action.setChecked)
-        self.dock.setVisible(on)
+            self._column_before = placement.place(self.iface, self.dock)
+            self.dock.visibilityChanged.connect(self._on_dock_visibility)
+            self._sync_action()
+            return
+        if on:
+            self._open_panel()
+        else:
+            self.dock.hide()
+
+    # ── the panel is a tab beside Layers and Browser (decision 0019) ─────────────────
+    def _open_panel(self) -> None:
+        """Show the panel; if it is open behind another tab, bring it to the front."""
+        from . import placement
+
+        if self.dock.isHidden():
+            self._column_before = placement.reopen(self.iface.mainWindow(), self.dock)
+        else:
+            self.dock.raise_()
+        self._sync_action()
+
+    def _on_dock_visibility(self, visible: bool) -> None:
+        """Qt says "not visible" both when the panel is closed and when another tab is in
+        front of it. Only the first is a close: the second must leave the panel open, or
+        clicking the Layers tab would make HCD disappear."""
+        if self.dock is None:
+            return
+        if not visible and self.dock.isHidden():
+            self._restore_column()
+        self._sync_action(visible)
+
+    def _restore_column(self) -> None:
+        """The panel was closed: QGIS's own column gets its earlier width back."""
+        from . import placement
+
+        before, self._column_before = self._column_before, None
+        placement.restore(self.iface.mainWindow(), self.dock, before)
+
+    def _sync_action(self, on: bool | None = None) -> None:
+        """The toolbar button is down while the panel is in front, without the button's
+        own signal opening or closing anything."""
+        self.action.blockSignals(True)
+        self.action.setChecked(not self.dock.isHidden() if on is None else bool(on))
+        self.action.blockSignals(False)
 
     def unload(self):
         # Cut the dock <-> action wiring first: otherwise the dock's "hidden" signal during
@@ -101,8 +144,12 @@ class HcdPlugin:
                 self.dock.visibilityChanged.disconnect()
             except (TypeError, RuntimeError):
                 pass
+            from . import placement
+
+            placement.remember_width(self.dock)
             self.dock.cleanup()
             self.iface.removeDockWidget(self.dock)
+            self._restore_column()
             self.dock.deleteLater()
             self.dock = None
         if self.setup_action is not None:

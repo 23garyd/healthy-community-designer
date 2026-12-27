@@ -60,6 +60,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import styles
+from .ask_panel import AskPanel
 from .assistant_panel import AssistantPanel
 from .popup import PickFeatureTool, ZoneInspectTool, ZonePopup, zone_html
 from .qgis_io import (
@@ -132,6 +133,7 @@ class HcdDock(QDockWidget):
         self._tracts_layer = None
         self._community_layer = None
         self._study_layer = None
+        self._shown = None           # (zones, summary, impact) on the Results page
         self._build_ui()
         QgsProject.instance().layersAdded.connect(self._refresh_suit_layers)
         QgsProject.instance().layersRemoved.connect(self._on_layers_removed)
@@ -146,12 +148,38 @@ class HcdDock(QDockWidget):
                 ready=getattr(self, ready) if ready else None,
                 on_next=getattr(self, on_next) if on_next else None,
                 on_enter=getattr(self, on_enter) if on_enter else None))
+        self.ask = AskPanel(self)
+        self.wizard.set_helper(self.ask)
+        self.ask.resized.connect(self._fit_ask)
         self.wizard.finish()
         self.wizard.pageChanged.connect(self._on_page_changed)
+        self._show_ask(self.wizard.index)
         self.setWidget(self.wizard)
         self.setMinimumWidth(360)
         self._refresh_suit_layers()
         self._refresh()
+
+    # ------------------------------------------------------------ Ask Claude (0019)
+    def _show_ask(self, i: int) -> None:
+        key = self.wizard.pages[i].key
+        self.ask.setVisible(key != "assist")   # step 9 is a chat itself
+        if key != "assist":
+            self.ask.show_step(key)
+
+    def _fit_ask(self) -> None:
+        """Give Ask Claude the room it needs: a strip of questions at first, up to half of
+        the panel once there is an answer to read."""
+        if not self.ask.isHidden():
+            self.wizard.set_helper_height(self.ask.wanted_height())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if getattr(self, "ask", None) is not None and not self.ask.has_answers:
+            self._fit_ask()
+
+    def _on_zone_selection(self, *_) -> None:
+        if self.wizard.current.key == "review":
+            self.ask.refresh_suggestions()
 
     def _refresh(self, *_) -> None:
         """Re-check whether Next is allowed (wired to every control that matters)."""
@@ -164,7 +192,7 @@ class HcdDock(QDockWidget):
         lbl = QLabel(text)
         lbl.setWordWrap(True)
         lbl.setTextFormat(Qt.TextFormat.RichText)
-        lbl.setStyleSheet(f"color:{color}; font-size:11px")
+        lbl.setStyleSheet(f"color:{color}; font-size:12px")
         return lbl
 
     # 1 · city ------------------------------------------------------------------------
@@ -581,6 +609,7 @@ class HcdDock(QDockWidget):
     def _on_page_changed(self, i: int) -> None:
         if self.wizard.pages[i].key != "area" and getattr(self, "pick_btn", None) is not None:
             self.pick_btn.setChecked(False)  # hand the map back to the user
+        self._show_ask(i)
 
     # ------------------------------------------------------------- study package
     def _refresh_cities(self, *_) -> None:
@@ -1138,6 +1167,7 @@ class HcdDock(QDockWidget):
         self.last_task = None
         self._results_area = None
         self.zones_layer = None
+        self._shown = None
         self.table.setRowCount(0)
         self.summary.setText(msg)
         for b in (self.edit_btn, self.reval_btn, self.ba_btn, self.export_btn):
@@ -1508,6 +1538,8 @@ class HcdDock(QDockWidget):
         grp.insertLayer(0, lyr)
         styles.style_zones(lyr)
         self.zones_layer = lyr
+        lyr.selectionChanged.connect(self._on_zone_selection)
+        self.ask.forget("review")       # answers about the previous search
         self._apply_filter()
         for b in (self.edit_btn, self.reval_btn, self.ba_btn, self.export_btn):
             b.setEnabled(True)
@@ -1526,10 +1558,11 @@ class HcdDock(QDockWidget):
     # ------------------------------------------------------------- results
     def _show_results(self, zones, summary, impact) -> None:
         s = summary
+        self._shown = (zones, summary, impact)   # what a question about the results reads
         rows = []
 
         def row(label, value, note=""):
-            note = f"<br><span style='color:#888; font-size:11px'>{note}</span>" if note else ""
+            note = f"<br><span style='color:#888; font-size:12px'>{note}</span>" if note else ""
             rows.append(f"<tr><td style='color:#666; padding:3px 12px 3px 0; "
                         f"vertical-align:top'>{label}</td><td style='padding:3px 0'>{value}"
                         f"{note}</td></tr>")
@@ -1876,6 +1909,8 @@ class HcdDock(QDockWidget):
 
     def cleanup(self) -> None:
         """Called on plugin unload/reload: leave nothing behind that points at this dock."""
+        if getattr(self, "ask", None) is not None:
+            self.ask.cleanup()
         if getattr(self, "assist", None) is not None:
             self.assist.cleanup()
         if self._task is not None:

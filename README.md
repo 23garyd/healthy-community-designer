@@ -125,7 +125,8 @@ packages/
   hcd-qgis/     the QGIS plugin (wizard dock, Design with AI page, scripts).
   hcd-cli/      command line: hcd describe, batch runs.
 docs/           architecture, criteria spec, decision records (docs/decisions), user guide
-evals/          assistant evaluation cases (scripts/run_agent_evals.py)
+evals/          evaluation cases: design assistant (scripts/run_agent_evals.py), Ask Claude
+                (scripts/run_ask_evals.py)
 scripts/        setup, data building, QGIS environment checks, terminal chat
 data/samples/   sample study packages (not committed — release download)
 ```
@@ -166,7 +167,8 @@ revision through QGIS's own Processing and checks it matches HCD's geometry.
 
 ### More
 - Plugin internals and the wizard pages: [`packages/hcd-qgis/README.md`](packages/hcd-qgis/README.md)
-- Decisions, newest first: [0018](docs/decisions/0018-one-zip-first-run-setup.md) one
+- Decisions, newest first: [0019](docs/decisions/0019-tabbed-panel-and-questions-on-every-step.md)
+  tabbed panel, questions on every step · [0018](docs/decisions/0018-one-zip-first-run-setup.md) one
   ZIP, first-run setup · [0017](docs/decisions/0017-windows-support.md) Windows ·
   [0016](docs/decisions/0016-tester-release.md) tester release ·
   [0015](docs/decisions/0015-qgis-scripts-revisions-settings.md) scripts, revisions,

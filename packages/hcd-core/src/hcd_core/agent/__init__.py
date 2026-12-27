@@ -9,6 +9,7 @@ proposes edits; deterministic code builds every geometry; a person applies them.
 
 Needs the optional ``anthropic`` package only for ``DesignAgent`` with a real client.
 """
+from hcd_core.agent.ask import Answer, StepHelper, suggestions
 from hcd_core.agent.loop import DEFAULT_MODEL, AgentError, DesignAgent, TurnResult, make_client
 from hcd_core.agent.tools import TOOLS, ToolRunner
 from hcd_core.agent.workspace import LAND_RULES, DesignWorkspace, Proposal
@@ -18,10 +19,13 @@ __all__ = [
     "LAND_RULES",
     "TOOLS",
     "AgentError",
+    "Answer",
     "DesignAgent",
     "DesignWorkspace",
     "Proposal",
+    "StepHelper",
     "ToolRunner",
     "TurnResult",
     "make_client",
+    "suggestions",
 ]

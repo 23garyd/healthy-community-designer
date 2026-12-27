@@ -54,7 +54,7 @@ def zone_html(f, parcel_info: dict) -> str:
     row("Shape (compactness)", _fmt(g.get("compactness")))
     out.append("</table>")
 
-    out.append("<div style='color:#999; font-size:11px; margin-top:2px'>Edges accurate to "
+    out.append("<div style='color:#999; font-size:12px; margin-top:2px'>Edges accurate to "
                "about ±5 m (planning-level data)</div>")
     issues = g.get("issues")
     if issues:

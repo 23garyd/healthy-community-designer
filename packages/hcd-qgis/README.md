@@ -85,6 +85,15 @@ the page is complete, and the reason is shown just above it.
    The same session also works from the Python console: `from hcd_qgis.agent_console
    import start; hcd = start()`.
 
+**Where the panel sits** ([0019](../../docs/decisions/0019-tabbed-panel-and-questions-on-every-step.md)):
+a tab in QGIS's left column beside Layers and Browser (`placement.py`); switch with the tabs
+at the bottom, or press the toolbar button to bring it to the front.
+
+**Ask Claude** (steps 1–8, `ask_panel.py`): click an offered question or type one. The answer
+uses that page's current settings and results (`step_state.py`) and changes nothing. After
+changing `GUIDE` or `ASK_PROMPT` in `hcd_core/agent/ask.py`, re-run
+`scripts/run_ask_evals.py`.
+
 Every choice on every page is one `DockSettings` object (`settings.py`); the search,
 the summary and the export read only from it.
 
@@ -95,7 +104,8 @@ Back/Next container.
 
 `tests/test_dock_smoke.py` drives every page headlessly on the real Syracuse package
 (skipped without PyQGIS or without `data/samples/syracuse_city.gpkg`).
-`tests/test_assistant_panel.py` and `tests/test_agent_console.py` test the AI page and
+`tests/test_placement.py` tests the tab logic. `tests/test_ask_panel.py`,
+`tests/test_assistant_panel.py` and `tests/test_agent_console.py` test the AI pages and
 session with a scripted stand-in for Claude, so they need no key or network
 (`HCD_LIVE=1` plus a key adds one live call):
 

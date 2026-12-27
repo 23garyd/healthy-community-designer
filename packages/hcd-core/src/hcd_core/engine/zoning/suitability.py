@@ -74,6 +74,23 @@ def _window(r: Raster, a: np.ndarray, within, crs: str):
     return a[r0:r1, c0:c1], (x0 + c0 * dx, dx, 0.0, y0 + r0 * dy, 0.0, dy)
 
 
+def score_shares(r: Raster, crs: str, within, thresholds=(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7)
+                 ) -> dict[str, float]:
+    """Percent of the land in ``within`` scoring at or above each threshold: what a
+    threshold leaves to work with, before any other rule."""
+    a, t = _window(r, _normalise(r.array), within, crs)
+    if a.size == 0:
+        return {}
+    x0, dx, _, y0, _, dy = t
+    X, Y = np.meshgrid(x0 + (np.arange(a.shape[1]) + 0.5) * dx,
+                       y0 + (np.arange(a.shape[0]) + 0.5) * dy)
+    g = gpd.GeoSeries([within], crs=crs).to_crs(r.crs_wkt).iloc[0]
+    shapely.prepare(g)
+    v = a[shapely.contains_xy(g, X, Y) & np.isfinite(a)]
+    return {f"{x:g}": round(100 * float((v >= x).mean()), 1) for x in thresholds} \
+        if v.size else {}
+
+
 def suitability_from_raster(r: Raster, threshold: float, crs: str, within=None
                             ) -> gpd.GeoDataFrame:
     """Cells with score ≥ ``threshold`` → dissolved polygons, plus the cell centres and

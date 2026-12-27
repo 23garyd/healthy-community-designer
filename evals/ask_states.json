@@ -1,0 +1,1466 @@
+{
+ "city": {
+  "step": "1 of 9: Choose a city",
+  "city selected": "Syracuse, New York (not loaded yet)"
+ },
+ "area": {
+  "step": "2 of 9: Study area",
+  "study area": {
+   "name": "Syracuse, NY — city limits",
+   "kind": "whole city",
+   "km2": 66.38,
+   "parcels": 41576,
+   "acquirable parcels": 3529,
+   "acquirable and public parcels": 919,
+   "existing park area (ha)": 397.99
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "15 of 15",
+   "changed from default": "nothing"
+  },
+  "study area choice": {
+   "chosen": "a community",
+   "community name": "Near Westside",
+   "ready-made preset": {
+    "name": "Near Westside",
+    "about": "Census tracts 30 and 39, which Statistical Atlas places in the Near Westside, plus tract 40, which lies between them and is not assigned to a single neighbourhood (checked 2026-11-04). About 6,600 residents. Neighbourhood lines do not follow tracts exactly; add or remove tracts."
+   },
+   "own boundary layer in use": false,
+   "tracts ticked": [
+    "Tract 30",
+    "Tract 39",
+    "Tract 40"
+   ],
+   "all tracts": [
+    {
+     "tract": "Tract 1",
+     "residents": 1225,
+     "km2": 6.06
+    },
+    {
+     "tract": "Tract 2",
+     "residents": 3511,
+     "km2": 1.09
+    },
+    {
+     "tract": "Tract 3",
+     "residents": 1606,
+     "km2": 0.54
+    },
+    {
+     "tract": "Tract 4",
+     "residents": 4042,
+     "km2": 1.51
+    },
+    {
+     "tract": "Tract 5.01",
+     "residents": 2133,
+     "km2": 0.71
+    },
+    {
+     "tract": "Tract 6",
+     "residents": 3060,
+     "km2": 0.62
+    },
+    {
+     "tract": "Tract 7",
+     "residents": 1745,
+     "km2": 0.32
+    },
+    {
+     "tract": "Tract 8",
+     "residents": 3133,
+     "km2": 0.67
+    },
+    {
+     "tract": "Tract 9",
+     "residents": 3423,
+     "km2": 1.27
+    },
+    {
+     "tract": "Tract 10",
+     "residents": 3476,
+     "km2": 1.22
+    },
+    {
+     "tract": "Tract 14",
+     "residents": 3115,
+     "km2": 0.42
+    },
+    {
+     "tract": "Tract 15",
+     "residents": 2505,
+     "km2": 0.51
+    },
+    {
+     "tract": "Tract 16",
+     "residents": 2936,
+     "km2": 0.57
+    },
+    {
+     "tract": "Tract 17.01",
+     "residents": 2440,
+     "km2": 0.82
+    },
+    {
+     "tract": "Tract 17.02",
+     "residents": 2680,
+     "km2": 1.0
+    },
+    {
+     "tract": "Tract 18",
+     "residents": 2797,
+     "km2": 0.9
+    },
+    {
+     "tract": "Tract 19",
+     "residents": 4336,
+     "km2": 1.68
+    },
+    {
+     "tract": "Tract 20",
+     "residents": 1989,
+     "km2": 0.93
+    },
+    {
+     "tract": "Tract 21.01",
+     "residents": 2411,
+     "km2": 1.57
+    },
+    {
+     "tract": "Tract 23",
+     "residents": 1669,
+     "km2": 0.57
+    },
+    {
+     "tract": "Tract 24",
+     "residents": 2104,
+     "km2": 0.48
+    },
+    {
+     "tract": "Tract 27",
+     "residents": 1794,
+     "km2": 0.59
+    },
+    {
+     "tract": "Tract 29.01",
+     "residents": 2558,
+     "km2": 1.88
+    },
+    {
+     "tract": "Tract 30",
+     "residents": 1934,
+     "km2": 0.8
+    },
+    {
+     "tract": "Tract 32",
+     "residents": 3315,
+     "km2": 1.19
+    },
+    {
+     "tract": "Tract 34",
+     "residents": 2147,
+     "km2": 0.85
+    },
+    {
+     "tract": "Tract 35",
+     "residents": 2205,
+     "km2": 1.05
+    },
+    {
+     "tract": "Tract 36.01",
+     "residents": 2000,
+     "km2": 1.11
+    },
+    {
+     "tract": "Tract 36.02",
+     "residents": 2602,
+     "km2": 1.66
+    },
+    {
+     "tract": "Tract 38",
+     "residents": 2247,
+     "km2": 0.75
+    },
+    {
+     "tract": "Tract 39",
+     "residents": 3444,
+     "km2": 0.92
+    },
+    {
+     "tract": "Tract 40",
+     "residents": 1219,
+     "km2": 0.5
+    },
+    {
+     "tract": "Tract 42",
+     "residents": 2536,
+     "km2": 0.89
+    },
+    {
+     "tract": "Tract 43.01",
+     "residents": 1877,
+     "km2": 0.36
+    },
+    {
+     "tract": "Tract 43.02",
+     "residents": 8028,
+     "km2": 1.2
+    },
+    {
+     "tract": "Tract 44.01",
+     "residents": 2920,
+     "km2": 0.99
+    },
+    {
+     "tract": "Tract 45",
+     "residents": 2024,
+     "km2": 0.92
+    },
+    {
+     "tract": "Tract 46",
+     "residents": 4431,
+     "km2": 3.83
+    },
+    {
+     "tract": "Tract 48",
+     "residents": 1358,
+     "km2": 1.17
+    },
+    {
+     "tract": "Tract 49",
+     "residents": 1608,
+     "km2": 0.87
+    },
+    {
+     "tract": "Tract 50",
+     "residents": 2436,
+     "km2": 1.2
+    },
+    {
+     "tract": "Tract 51",
+     "residents": 2090,
+     "km2": 0.8
+    },
+    {
+     "tract": "Tract 52",
+     "residents": 1796,
+     "km2": 0.69
+    },
+    {
+     "tract": "Tract 53",
+     "residents": 2303,
+     "km2": 0.7
+    },
+    {
+     "tract": "Tract 54",
+     "residents": 2555,
+     "km2": 0.75
+    },
+    {
+     "tract": "Tract 55",
+     "residents": 3269,
+     "km2": 2.73
+    },
+    {
+     "tract": "Tract 56.01",
+     "residents": 1536,
+     "km2": 1.65
+    },
+    {
+     "tract": "Tract 56.02",
+     "residents": 5220,
+     "km2": 0.99
+    },
+    {
+     "tract": "Tract 57",
+     "residents": 1826,
+     "km2": 1.36
+    },
+    {
+     "tract": "Tract 58",
+     "residents": 2316,
+     "km2": 0.86
+    },
+    {
+     "tract": "Tract 59",
+     "residents": 1593,
+     "km2": 0.49
+    },
+    {
+     "tract": "Tract 60",
+     "residents": 3434,
+     "km2": 3.81
+    },
+    {
+     "tract": "Tract 61.01",
+     "residents": 4954,
+     "km2": 1.36
+    },
+    {
+     "tract": "Tract 61.02",
+     "residents": 2020,
+     "km2": 1.79
+    },
+    {
+     "tract": "Tract 61.03",
+     "residents": 2309,
+     "km2": 1.95
+    }
+   ]
+  }
+ },
+ "data": {
+  "step": "3 of 9: Data sources and accuracy",
+  "study area": {
+   "name": "Syracuse, NY — Near Westside",
+   "kind": "community",
+   "km2": 2.23,
+   "parcels": 1902,
+   "acquirable parcels": 471,
+   "acquirable and public parcels": 169,
+   "existing park area (ha)": 6.22
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "12 of 12",
+   "changed from default": "nothing"
+  },
+  "data layers": [
+   {
+    "layer": "Zoning districts",
+    "source": "City of Syracuse ReZone, 2024-12-17",
+    "position": "same parcel lines as the city's map",
+    "check": "99.3% of parcels matched to a district"
+   },
+   {
+    "layer": "Existing parks",
+    "source": "OpenStreetMap + City of Syracuse park parcels (2020)",
+    "position": "±1–10 m (OSM traced from imagery)",
+    "check": "OSM alone found 43 of 71 official parks ≥0.5 ha (72% of official park area), so the city's list is merged in and every official park now counts. Land in neither list (reservoirs, cemeteries, school grounds) is not a park here."
+   },
+   {
+    "layer": "Parcels",
+    "source": "NYS tax parcels (Onondaga County)",
+    "position": "±1–5 m vs OpenStreetMap streets",
+    "check": "no systematic shift vs OSM street centrelines; 4% of street points fall inside a parcel (local mismatches)"
+   },
+   {
+    "layer": "Buildings",
+    "source": "Overture Maps (OSM + ML footprints)",
+    "position": "±1–3 m",
+    "check": "96% of buildings sit ≥90% inside one parcel"
+   },
+   {
+    "layer": "Population & need",
+    "source": "US Census ACS 5-year, block groups",
+    "position": "block-group averages (a few hundred to ~3,000 people each)",
+    "check": "not street-level; residents are spread over building footprints"
+   },
+   {
+    "layer": "Suitability (placeholder)",
+    "source": "hcd placeholder v2",
+    "position": "10 m grid cells",
+    "check": "stand-in only"
+   },
+   {
+    "layer": "Proposed zones",
+    "source": "this tool",
+    "position": "edges follow parcels, less a 3 m building setback and 4 m smoothing; ~±5 m overall",
+    "check": "planning-level screening, not survey-grade"
+   }
+  ]
+ },
+ "suit": {
+  "step": "4 of 9: Suitability",
+  "study area": {
+   "name": "Syracuse, NY — Near Westside",
+   "kind": "community",
+   "km2": 2.23,
+   "parcels": 1902,
+   "acquirable parcels": 471,
+   "acquirable and public parcels": 169,
+   "existing park area (ha)": 6.22
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "12 of 12",
+   "changed from default": "nothing"
+  },
+  "suitability": {
+   "layer": "Suitability (placeholder raster)",
+   "is the placeholder": true,
+   "threshold": 0.3,
+   "percent of the study area scoring at or above each threshold": {
+    "0.1": 100.0,
+    "0.2": 92.6,
+    "0.3": 55.9,
+    "0.4": 31.0,
+    "0.5": 25.1,
+    "0.6": 19.8,
+    "0.7": 5.7
+   }
+  }
+ },
+ "land": {
+  "step": "5 of 9: Eligible land",
+  "study area": {
+   "name": "Syracuse, NY — Near Westside",
+   "kind": "community",
+   "km2": 2.23,
+   "parcels": 1902,
+   "acquirable parcels": 471,
+   "acquirable and public parcels": 169,
+   "existing park area (ha)": 6.22
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "12 of 12",
+   "changed from default": "nothing"
+  },
+  "zoning districts": [
+   {
+    "code": "IN",
+    "name": "Light Industrial",
+    "class": "industrial",
+    "about": "Light industry, warehousing and similar uses.",
+    "ticked": true,
+    "parcels here": 7,
+    "acquirable here": 2
+   },
+   {
+    "code": "MX-1",
+    "name": "Urban Neighborhood",
+    "class": "mixed use",
+    "about": "Mostly residential with small-scale shops and services.",
+    "ticked": true,
+    "parcels here": 118,
+    "acquirable here": 26
+   },
+   {
+    "code": "MX-2",
+    "name": "Neighborhood Center",
+    "class": "mixed use",
+    "about": "Main-street style neighbourhood business strips.",
+    "ticked": true,
+    "parcels here": 119,
+    "acquirable here": 30
+   },
+   {
+    "code": "MX-3",
+    "name": "Residential/Office",
+    "class": "mixed use",
+    "about": "Pedestrian-friendly, higher-density housing and offices.",
+    "ticked": true,
+    "parcels here": 186,
+    "acquirable here": 58
+   },
+   {
+    "code": "MX-4",
+    "name": "Urban Core",
+    "class": "mixed use",
+    "about": "Dense mixed-use areas around downtown.",
+    "ticked": true,
+    "parcels here": 27,
+    "acquirable here": 6
+   },
+   {
+    "code": "MX-5",
+    "name": "Central Business District",
+    "class": "mixed use",
+    "about": "Downtown.",
+    "ticked": true,
+    "parcels here": 14,
+    "acquirable here": 2
+   },
+   {
+    "code": "OS",
+    "name": "Open Space",
+    "class": "open space",
+    "about": "Parks, recreation and protected open land.",
+    "ticked": true,
+    "parcels here": 25,
+    "acquirable here": 12
+   },
+   {
+    "code": "PDD",
+    "name": "Planned Development District",
+    "class": "planned",
+    "about": "Site-specific development approved under its own plan.",
+    "ticked": true,
+    "parcels here": 1,
+    "acquirable here": 0
+   },
+   {
+    "code": "R2",
+    "name": "Two-Family Residential",
+    "class": "residential",
+    "about": "Single- and two-family homes.",
+    "ticked": true,
+    "parcels here": 476,
+    "acquirable here": 86
+   },
+   {
+    "code": "R3",
+    "name": "Two-Family Residential, Small-Lot",
+    "class": "residential",
+    "about": "Like R2 but on smaller lots.",
+    "ticked": true,
+    "parcels here": 324,
+    "acquirable here": 91
+   },
+   {
+    "code": "R4",
+    "name": "Multi-Family Residential, Medium-Density",
+    "class": "residential",
+    "about": "One- to four-family homes and small apartment buildings; a transition to busier areas.",
+    "ticked": true,
+    "parcels here": 83,
+    "acquirable here": 19
+   },
+   {
+    "code": "R5",
+    "name": "Multi-Family Residential, High-Density",
+    "class": "residential",
+    "about": "Larger apartment buildings.",
+    "ticked": true,
+    "parcels here": 522,
+    "acquirable here": 139
+   }
+  ]
+ },
+ "rules": {
+  "step": "6 of 9: Zone rules and target",
+  "study area": {
+   "name": "Syracuse, NY — Near Westside",
+   "kind": "community",
+   "km2": 2.23,
+   "parcels": 1902,
+   "acquirable parcels": 471,
+   "acquirable and public parcels": 169,
+   "existing park area (ha)": 6.22
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "12 of 12",
+   "changed from default": "nothing"
+  }
+ },
+ "search": {
+  "step": "7 of 9: Search",
+  "Next is blocked because": "Press Search. The results open when it finishes.",
+  "study area": {
+   "name": "Syracuse, NY — Near Westside",
+   "kind": "community",
+   "km2": 2.23,
+   "parcels": 1902,
+   "acquirable parcels": 471,
+   "acquirable and public parcels": 169,
+   "existing park area (ha)": 6.22
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "12 of 12",
+   "changed from default": "nothing"
+  }
+ },
+ "review": {
+  "step": "8 of 9: Results, edits and export",
+  "study area": {
+   "name": "Syracuse, NY — Near Westside",
+   "kind": "community",
+   "km2": 2.23,
+   "parcels": 1902,
+   "acquirable parcels": 471,
+   "acquirable and public parcels": 169,
+   "existing park area (ha)": 6.22
+  },
+  "settings": {
+   "suitability threshold": 0.3,
+   "acquirable parcels only": true,
+   "publicly owned land only": false,
+   "exclude existing parks": true,
+   "minimum zone size (ha)": 0.2,
+   "minimum width (m)": 15.0,
+   "building setback (m)": 3.0,
+   "road setback (m)": 3.0,
+   "edge smoothing (m)": 4.0,
+   "minimum compactness": 0.15,
+   "suitability layer": "Suitability (placeholder raster)",
+   "target": "every valid zone",
+   "zoning districts ticked": "12 of 12",
+   "changed from default": "nothing"
+  },
+  "results": {
+   "zones proposed": 9,
+   "backups": 0,
+   "rejected": 81,
+   "proposed area (ha)": 2.36,
+   "existing park area (ha)": 6.22,
+   "added to park area (%)": 37.9,
+   "target (ha)": null,
+   "target met": null,
+   "why zones were rejected": {
+    "narrower than 15 m": 11,
+    "not compact": 1,
+    "too small": 80
+   },
+   "rejected zones are shown on the map": false,
+   "average park area within 400 m of a resident (ha)": {
+    "before": 1.13,
+    "after": 1.67
+   },
+   "residents with more park within 400 m": "4934 of 6597"
+  },
+  "zones": [
+   {
+    "id": "Z01",
+    "status": "proposed",
+    "rank": 1,
+    "area_ha": 0.209,
+    "score": 0.75,
+    "zoning": "R5",
+    "at": "215 Fitch St",
+    "parcels": 5,
+    "public_parcels": 5,
+    "m_to_nearest_park": 123.0,
+    "compactness": 0.58
+   },
+   {
+    "id": "Z02",
+    "status": "proposed",
+    "rank": 2,
+    "area_ha": 0.297,
+    "score": 0.74,
+    "zoning": "R5",
+    "at": "317-19 Delaware St",
+    "parcels": 9,
+    "public_parcels": 7,
+    "m_to_nearest_park": 209.0,
+    "compactness": 0.46
+   },
+   {
+    "id": "Z03",
+    "status": "proposed",
+    "rank": 3,
+    "area_ha": 0.207,
+    "score": 0.7,
+    "zoning": "R5",
+    "at": "106 Rowland St",
+    "parcels": 6,
+    "public_parcels": 2,
+    "m_to_nearest_park": 22.0,
+    "compactness": 0.56
+   },
+   {
+    "id": "Z04",
+    "status": "proposed",
+    "rank": 4,
+    "area_ha": 0.435,
+    "score": 0.69,
+    "zoning": "R5",
+    "at": "529-31 Delaware St",
+    "parcels": 9,
+    "public_parcels": 1,
+    "m_to_nearest_park": 142.0,
+    "compactness": 0.39
+   },
+   {
+    "id": "Z05",
+    "status": "proposed",
+    "rank": 5,
+    "area_ha": 0.206,
+    "score": 0.66,
+    "zoning": "R2",
+    "at": "313 Merriman Ave",
+    "parcels": 4,
+    "public_parcels": 4,
+    "m_to_nearest_park": 187.0,
+    "compactness": 0.51
+   },
+   {
+    "id": "Z06",
+    "status": "proposed",
+    "rank": 6,
+    "area_ha": 0.291,
+    "score": 0.61,
+    "zoning": "R2",
+    "at": "214 Davis St",
+    "parcels": 6,
+    "public_parcels": 6,
+    "m_to_nearest_park": 207.0,
+    "compactness": 0.53
+   },
+   {
+    "id": "Z07",
+    "status": "proposed",
+    "rank": 7,
+    "area_ha": 0.223,
+    "score": 0.37,
+    "zoning": "R2",
+    "at": "123 Grace St",
+    "parcels": 4,
+    "public_parcels": 0,
+    "m_to_nearest_park": 46.0,
+    "compactness": 0.53
+   },
+   {
+    "id": "Z08",
+    "status": "proposed",
+    "rank": 8,
+    "area_ha": 0.265,
+    "score": 0.33,
+    "zoning": "R2",
+    "at": "910-12 Tallman St",
+    "parcels": 4,
+    "public_parcels": 0,
+    "m_to_nearest_park": 237.0,
+    "compactness": 0.41
+   },
+   {
+    "id": "Z09",
+    "status": "proposed",
+    "rank": 9,
+    "area_ha": 0.226,
+    "score": 0.31,
+    "zoning": "MX-3",
+    "at": "252-54 Onondaga St W & Seymour S",
+    "parcels": 4,
+    "public_parcels": 3,
+    "m_to_nearest_park": 105.0,
+    "compactness": 0.63
+   },
+   {
+    "id": "X001",
+    "status": "rejected",
+    "area_ha": 0.21,
+    "score": 0.37,
+    "zoning": "OS",
+    "at": "400 Temple St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 0.0,
+    "compactness": 0.12,
+    "failed": "narrower than 15 m; not compact (0.12)"
+   },
+   {
+    "id": "X002",
+    "status": "rejected",
+    "area_ha": 0.194,
+    "score": 0.36,
+    "zoning": "R3",
+    "at": "602 Gifford St",
+    "parcels": 7,
+    "public_parcels": 3,
+    "m_to_nearest_park": 143.0,
+    "compactness": 0.54,
+    "failed": "too small (0.19 < 0.2 ha)"
+   },
+   {
+    "id": "X003",
+    "status": "rejected",
+    "area_ha": 0.163,
+    "score": 0.66,
+    "zoning": "R5",
+    "at": "217 Davis St",
+    "parcels": 4,
+    "public_parcels": 2,
+    "m_to_nearest_park": 174.0,
+    "compactness": 0.77,
+    "failed": "too small (0.16 < 0.2 ha)"
+   },
+   {
+    "id": "X004",
+    "status": "rejected",
+    "area_ha": 0.163,
+    "score": 0.66,
+    "zoning": "R5",
+    "at": "309 Elliott St",
+    "parcels": 5,
+    "public_parcels": 3,
+    "m_to_nearest_park": 64.0,
+    "compactness": 0.59,
+    "failed": "too small (0.16 < 0.2 ha)"
+   },
+   {
+    "id": "X005",
+    "status": "rejected",
+    "area_ha": 0.139,
+    "score": 0.32,
+    "zoning": "R3",
+    "at": "212 Holland St",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 56.0,
+    "compactness": 0.5,
+    "failed": "too small (0.14 < 0.2 ha)"
+   },
+   {
+    "id": "X006",
+    "status": "rejected",
+    "area_ha": 0.137,
+    "score": 0.31,
+    "zoning": "MX-3",
+    "at": "207 Gifford St",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 221.0,
+    "compactness": 0.84,
+    "failed": "too small (0.14 < 0.2 ha)"
+   },
+   {
+    "id": "X007",
+    "status": "rejected",
+    "area_ha": 0.136,
+    "score": 0.39,
+    "zoning": "MX-2",
+    "at": "601-21 Geddes St S & Seymour St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 257.0,
+    "compactness": 0.83,
+    "failed": "too small (0.14 < 0.2 ha)"
+   },
+   {
+    "id": "X008",
+    "status": "rejected",
+    "area_ha": 0.135,
+    "score": 0.31,
+    "zoning": "OS",
+    "at": "339 Jefferson St W Rear",
+    "parcels": 4,
+    "public_parcels": 2,
+    "m_to_nearest_park": 153.0,
+    "compactness": 0.4,
+    "failed": "too small (0.13 < 0.2 ha)"
+   },
+   {
+    "id": "X009",
+    "status": "rejected",
+    "area_ha": 0.127,
+    "score": 0.6,
+    "zoning": "R2",
+    "at": "1059 Onondaga St W",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 199.0,
+    "compactness": 0.79,
+    "failed": "too small (0.13 < 0.2 ha)"
+   },
+   {
+    "id": "X010",
+    "status": "rejected",
+    "area_ha": 0.125,
+    "score": 0.7,
+    "zoning": "R5",
+    "at": "235-1/2 Fitch St",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 160.0,
+    "compactness": 0.84,
+    "failed": "too small (0.13 < 0.2 ha)"
+   },
+   {
+    "id": "X011",
+    "status": "rejected",
+    "area_ha": 0.123,
+    "score": 0.65,
+    "zoning": "R5",
+    "at": "205 Rowland St",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 35.0,
+    "compactness": 0.51,
+    "failed": "too small (0.12 < 0.2 ha)"
+   },
+   {
+    "id": "X012",
+    "status": "rejected",
+    "area_ha": 0.123,
+    "score": 0.44,
+    "zoning": "R3",
+    "at": "303-05 Holland St",
+    "parcels": 3,
+    "public_parcels": 1,
+    "m_to_nearest_park": 220.0,
+    "compactness": 0.81,
+    "failed": "too small (0.12 < 0.2 ha)"
+   },
+   {
+    "id": "X013",
+    "status": "rejected",
+    "area_ha": 0.122,
+    "score": 0.75,
+    "zoning": "R5",
+    "at": "204 Dudley St",
+    "parcels": 3,
+    "public_parcels": 1,
+    "m_to_nearest_park": 159.0,
+    "compactness": 0.5,
+    "failed": "too small (0.12 < 0.2 ha)"
+   },
+   {
+    "id": "X014",
+    "status": "rejected",
+    "area_ha": 0.121,
+    "score": 0.47,
+    "zoning": "R2",
+    "at": "423 Shonnard St",
+    "parcels": 2,
+    "public_parcels": 0,
+    "m_to_nearest_park": 239.0,
+    "compactness": 0.81,
+    "failed": "too small (0.12 < 0.2 ha)"
+   },
+   {
+    "id": "X015",
+    "status": "rejected",
+    "area_ha": 0.111,
+    "score": 0.33,
+    "zoning": "OS",
+    "at": "339 Jefferson St W Rear",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 108.0,
+    "compactness": 0.32,
+    "failed": "too small (0.11 < 0.2 ha); narrower than 15 m"
+   },
+   {
+    "id": "X016",
+    "status": "rejected",
+    "area_ha": 0.111,
+    "score": 0.63,
+    "zoning": "R5",
+    "at": "1119 Geddes St S",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 114.0,
+    "compactness": 0.83,
+    "failed": "too small (0.11 < 0.2 ha)"
+   },
+   {
+    "id": "X017",
+    "status": "rejected",
+    "area_ha": 0.11,
+    "score": 0.62,
+    "zoning": "R5",
+    "at": "1113 Onondaga St W",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 157.0,
+    "compactness": 0.81,
+    "failed": "too small (0.11 < 0.2 ha)"
+   },
+   {
+    "id": "X018",
+    "status": "rejected",
+    "area_ha": 0.11,
+    "score": 0.69,
+    "zoning": "R2",
+    "at": "314 Kellogg St",
+    "parcels": 2,
+    "public_parcels": 1,
+    "m_to_nearest_park": 91.0,
+    "compactness": 0.85,
+    "failed": "too small (0.11 < 0.2 ha)"
+   },
+   {
+    "id": "X019",
+    "status": "rejected",
+    "area_ha": 0.108,
+    "score": 0.59,
+    "zoning": "R5",
+    "at": "505 Dudley St",
+    "parcels": 3,
+    "public_parcels": 1,
+    "m_to_nearest_park": 209.0,
+    "compactness": 0.64,
+    "failed": "too small (0.11 < 0.2 ha)"
+   },
+   {
+    "id": "X020",
+    "status": "rejected",
+    "area_ha": 0.105,
+    "score": 0.64,
+    "zoning": "MX-2",
+    "at": "923-25 Geddes St S",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 36.0,
+    "compactness": 0.65,
+    "failed": "too small (0.11 < 0.2 ha)"
+   },
+   {
+    "id": "X021",
+    "status": "rejected",
+    "area_ha": 0.1,
+    "score": 0.43,
+    "zoning": "R2",
+    "at": "136-38 Grace St",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 107.0,
+    "compactness": 0.44,
+    "failed": "too small (0.10 < 0.2 ha)"
+   },
+   {
+    "id": "X022",
+    "status": "rejected",
+    "area_ha": 0.1,
+    "score": 0.63,
+    "zoning": "R2",
+    "at": "201 Sabine St & Massena St",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 3.0,
+    "compactness": 0.84,
+    "failed": "too small (0.10 < 0.2 ha)"
+   },
+   {
+    "id": "X023",
+    "status": "rejected",
+    "area_ha": 0.099,
+    "score": 0.31,
+    "zoning": "MX-4",
+    "at": "393-405 Onondaga St W Rear",
+    "parcels": 1,
+    "public_parcels": 0,
+    "m_to_nearest_park": 0.0,
+    "compactness": 0.56,
+    "failed": "too small (0.10 < 0.2 ha)"
+   },
+   {
+    "id": "X024",
+    "status": "rejected",
+    "area_ha": 0.094,
+    "score": 0.33,
+    "zoning": "R3",
+    "at": "621 Gifford St",
+    "parcels": 3,
+    "public_parcels": 1,
+    "m_to_nearest_park": 105.0,
+    "compactness": 0.83,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X025",
+    "status": "rejected",
+    "area_ha": 0.093,
+    "score": 0.47,
+    "zoning": "R2",
+    "at": "173-75 Grace St",
+    "parcels": 2,
+    "public_parcels": 0,
+    "m_to_nearest_park": 39.0,
+    "compactness": 0.78,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X026",
+    "status": "rejected",
+    "area_ha": 0.091,
+    "score": 0.36,
+    "zoning": "R2",
+    "at": "705 Tully St",
+    "parcels": 3,
+    "public_parcels": 2,
+    "m_to_nearest_park": 129.0,
+    "compactness": 0.42,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X027",
+    "status": "rejected",
+    "area_ha": 0.091,
+    "score": 0.67,
+    "zoning": "R5",
+    "at": "249 Fitch St",
+    "parcels": 3,
+    "public_parcels": 3,
+    "m_to_nearest_park": 101.0,
+    "compactness": 0.71,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X028",
+    "status": "rejected",
+    "area_ha": 0.089,
+    "score": 0.34,
+    "zoning": "R2",
+    "at": "615 Tully St",
+    "parcels": 2,
+    "public_parcels": 1,
+    "m_to_nearest_park": 83.0,
+    "compactness": 0.84,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X029",
+    "status": "rejected",
+    "area_ha": 0.087,
+    "score": 0.49,
+    "zoning": "MX-1",
+    "at": "813-17 Onondaga St W & Onondaga",
+    "parcels": 1,
+    "public_parcels": 0,
+    "m_to_nearest_park": 193.0,
+    "compactness": 0.74,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X030",
+    "status": "rejected",
+    "area_ha": 0.087,
+    "score": 0.41,
+    "zoning": "R3",
+    "at": "215 Merriman Ave",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 107.0,
+    "compactness": 0.84,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X031",
+    "status": "rejected",
+    "area_ha": 0.087,
+    "score": 0.44,
+    "zoning": "R3",
+    "at": "411 Shonnard St Rear",
+    "parcels": 4,
+    "public_parcels": 0,
+    "m_to_nearest_park": 220.0,
+    "compactness": 0.6,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X032",
+    "status": "rejected",
+    "area_ha": 0.087,
+    "score": 0.54,
+    "zoning": "R5",
+    "at": "114 Malcolm St",
+    "parcels": 4,
+    "public_parcels": 1,
+    "m_to_nearest_park": 77.0,
+    "compactness": 0.77,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X033",
+    "status": "rejected",
+    "area_ha": 0.085,
+    "score": 0.33,
+    "zoning": "R4",
+    "at": "656 Gifford St",
+    "parcels": 2,
+    "public_parcels": 0,
+    "m_to_nearest_park": 92.0,
+    "compactness": 0.74,
+    "failed": "too small (0.09 < 0.2 ha)"
+   },
+   {
+    "id": "X034",
+    "status": "rejected",
+    "area_ha": 0.084,
+    "score": 0.64,
+    "zoning": "R5",
+    "at": "564 Delaware St",
+    "parcels": 3,
+    "public_parcels": 1,
+    "m_to_nearest_park": 126.0,
+    "compactness": 0.49,
+    "failed": "too small (0.08 < 0.2 ha)"
+   },
+   {
+    "id": "X035",
+    "status": "rejected",
+    "area_ha": 0.084,
+    "score": 0.37,
+    "zoning": "R3",
+    "at": "317 Shonnard St Rear",
+    "parcels": 3,
+    "public_parcels": 2,
+    "m_to_nearest_park": 116.0,
+    "compactness": 0.72,
+    "failed": "too small (0.08 < 0.2 ha)"
+   },
+   {
+    "id": "X036",
+    "status": "rejected",
+    "area_ha": 0.083,
+    "score": 0.34,
+    "zoning": "R2",
+    "at": "233-35 Holland St",
+    "parcels": 2,
+    "public_parcels": 0,
+    "m_to_nearest_park": 174.0,
+    "compactness": 0.8,
+    "failed": "too small (0.08 < 0.2 ha)"
+   },
+   {
+    "id": "X037",
+    "status": "rejected",
+    "area_ha": 0.081,
+    "score": 0.52,
+    "zoning": "R2",
+    "at": "900 Bellevue Ave & Malcolm St",
+    "parcels": 2,
+    "public_parcels": 0,
+    "m_to_nearest_park": 56.0,
+    "compactness": 0.87,
+    "failed": "too small (0.08 < 0.2 ha)"
+   },
+   {
+    "id": "X038",
+    "status": "rejected",
+    "area_ha": 0.08,
+    "score": 0.74,
+    "zoning": "R5",
+    "at": "206 Fitch St",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 225.0,
+    "compactness": 0.78,
+    "failed": "too small (0.08 < 0.2 ha)"
+   },
+   {
+    "id": "X039",
+    "status": "rejected",
+    "area_ha": 0.079,
+    "score": 0.42,
+    "zoning": "R3",
+    "at": "418-20 Shonnard St",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 227.0,
+    "compactness": 0.79,
+    "failed": "too small (0.08 < 0.2 ha)"
+   },
+   {
+    "id": "X040",
+    "status": "rejected",
+    "area_ha": 0.075,
+    "score": 0.39,
+    "zoning": "R2",
+    "at": "509 Seymour St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 204.0,
+    "compactness": 0.79,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X041",
+    "status": "rejected",
+    "area_ha": 0.075,
+    "score": 0.6,
+    "zoning": "R3",
+    "at": "213 Massena St",
+    "parcels": 2,
+    "public_parcels": 1,
+    "m_to_nearest_park": 112.0,
+    "compactness": 0.53,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X042",
+    "status": "rejected",
+    "area_ha": 0.072,
+    "score": 0.33,
+    "zoning": "R2",
+    "at": "107-09 Grace St",
+    "parcels": 2,
+    "public_parcels": 0,
+    "m_to_nearest_park": 1.0,
+    "compactness": 0.6,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X043",
+    "status": "rejected",
+    "area_ha": 0.071,
+    "score": 0.67,
+    "zoning": "R5",
+    "at": "213 Elliott St",
+    "parcels": 2,
+    "public_parcels": 1,
+    "m_to_nearest_park": 43.0,
+    "compactness": 0.78,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X044",
+    "status": "rejected",
+    "area_ha": 0.071,
+    "score": 0.64,
+    "zoning": "MX-1",
+    "at": "216 Massena St",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 120.0,
+    "compactness": 0.86,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X045",
+    "status": "rejected",
+    "area_ha": 0.069,
+    "score": 0.69,
+    "zoning": "R5",
+    "at": "538 Delaware St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 216.0,
+    "compactness": 0.6,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X046",
+    "status": "rejected",
+    "area_ha": 0.066,
+    "score": 0.31,
+    "zoning": "MX-2",
+    "at": "200 Merriman Ave & Oswego St",
+    "parcels": 1,
+    "public_parcels": 0,
+    "m_to_nearest_park": 42.0,
+    "compactness": 0.88,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X047",
+    "status": "rejected",
+    "area_ha": 0.066,
+    "score": 0.37,
+    "zoning": "R2",
+    "at": "328 Shonnard St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 196.0,
+    "compactness": 0.75,
+    "failed": "too small (0.07 < 0.2 ha)"
+   },
+   {
+    "id": "X048",
+    "status": "rejected",
+    "area_ha": 0.065,
+    "score": 0.74,
+    "zoning": "R5",
+    "at": "224 Putnam St",
+    "parcels": 2,
+    "public_parcels": 2,
+    "m_to_nearest_park": 123.0,
+    "compactness": 0.75,
+    "failed": "too small (0.06 < 0.2 ha)"
+   },
+   {
+    "id": "X049",
+    "status": "rejected",
+    "area_ha": 0.064,
+    "score": 0.33,
+    "zoning": "R3",
+    "at": "432 Seymour St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 213.0,
+    "compactness": 0.74,
+    "failed": "too small (0.06 < 0.2 ha)"
+   },
+   {
+    "id": "X050",
+    "status": "rejected",
+    "area_ha": 0.064,
+    "score": 0.34,
+    "zoning": "MX-3",
+    "at": "112 Mccormick Ave",
+    "parcels": 3,
+    "public_parcels": 0,
+    "m_to_nearest_park": 253.0,
+    "compactness": 0.62,
+    "failed": "too small (0.06 < 0.2 ha)"
+   },
+   {
+    "id": "X051",
+    "status": "rejected",
+    "area_ha": 0.062,
+    "score": 0.34,
+    "zoning": "R3",
+    "at": "429-31 Seymour St",
+    "parcels": 1,
+    "public_parcels": 1,
+    "m_to_nearest_park": 173.0,
+    "compactness": 0.76,
+    "failed": "too small (0.06 < 0.2 ha)"
+   }
+  ],
+  "zones note": "60 of 90 zones listed: the 9 highest-ranked that pass and the 51 largest rejected. Totals in 'results' cover all of them."
+ }
+}
