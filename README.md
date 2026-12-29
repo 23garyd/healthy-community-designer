@@ -6,7 +6,7 @@ assistant (Claude). Claude reshapes zones and parks directly, names any rule the
 breaks, and every change can be undone; new parks and plans wait for the planner to apply
 them. Every shape is drawn by fixed rules and comes with a runnable QGIS script.
 
-**Status: v0.4.2, tester release (December 2026).** Sample city: Syracuse, NY, with the
+**Status: v0.5.0, tester release (December 2026).** Sample city: Syracuse, NY, with the
 Near Westside community preset. QGIS 3.44 LTR on Windows 10/11 (64-bit) or macOS; one ZIP,
 and the plugin installs the Python packages it needs itself (decisions
 [0017](docs/decisions/0017-windows-support.md), [0018](docs/decisions/0018-one-zip-first-run-setup.md)).
@@ -36,7 +36,7 @@ No Terminal, and no administrator rights after QGIS is installed.
    qgis_app.dll … An Application Control policy has blocked this file"*, see
    [If something goes wrong](#if-something-goes-wrong).
 
-2. **Download the plugin**: `hcd_qgis-0.4.2.zip` from the repository's **Releases** page
+2. **Download the plugin**: `hcd_qgis-0.5.0.zip` from the repository's **Releases** page
    (or the copy you were sent). Don't unzip it. It includes the Syracuse sample data.
 
 3. **Install it**: *Plugins ▸ Manage and Install Plugins ▸ Install from ZIP* → choose the
@@ -48,13 +48,24 @@ No Terminal, and no administrator rights after QGIS is installed.
    says so, quit and reopen QGIS. Then open the plugin again. On Windows the first start
    after that can take about 30 seconds while Windows scans the new files.
 
-5. **Add the API key** the first time you reach the last step, *Design with AI*: paste it in
+5. **Add the API key** the first time you ask Claude a question or reach *Design with AI*: paste it in
    the box that appears and press *Save key*. QGIS stores it in its encrypted password
    store (it may ask you to create a QGIS master password; remember it).
 
 *Plugins ▸ Healthy Community Designer ▸ Set up Python packages…* reopens the setup window
 at any time; its **Copy report** button copies what it found about your QGIS, to paste
 into a bug report.
+
+### Updating
+**Once**, right after starting QGIS and before opening the plugin: *Plugins ▸ Manage and
+Install Plugins ▸ Settings ▸ Plugin Repositories ▸ Add…*, name **HCD**, URL
+
+```
+https://github.com/23garyd/healthy-community-designer/releases/latest/download/plugins.xml
+```
+
+Then *Upgradeable* ▸ **Healthy Community Designer** ▸ **Upgrade Plugin**, and restart QGIS.
+From then on QGIS says when a new version is out. The API key and Python packages are kept.
 
 ### Try it (5 minutes)
 1. *Choose a city* → **Syracuse** → Next.

@@ -13,6 +13,12 @@ plugin's first-run setup installs them (hcd_qgis/deps.py).
     python scripts/build_plugin_zip.py                       # samples from data/samples
     python scripts/build_plugin_zip.py --samples hcd-sample-data-syracuse.zip
     python scripts/build_plugin_zip.py --no-samples
+    python scripts/build_plugin_zip.py --repo-url https://…/releases/download/0.5.0
+                                                             # also dist/plugins.xml
+
+``plugins.xml`` is the update feed: QGIS's Plugin Manager reads it from a fixed address
+(…/releases/latest/download/plugins.xml) and offers **Upgrade** when a newer version is
+out, so testers never handle a ZIP again.
 """
 from __future__ import annotations
 
@@ -23,6 +29,7 @@ import os
 import sys
 import zipfile
 from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "packages" / "hcd-qgis" / "hcd_qgis"
@@ -33,10 +40,38 @@ SAMPLE_FILES = ("syracuse_city.gpkg", "syracuse_city_suitability.tif",
                 "syracuse_city_quality.json", "syracuse_city_zoning_codes.json")
 
 
-def version() -> str:
+def metadata() -> dict[str, str]:
     cp = configparser.ConfigParser(interpolation=None)
     cp.read(PLUGIN / "metadata.txt", encoding="utf-8")
-    return cp["general"]["version"]
+    return dict(cp["general"])
+
+
+def version() -> str:
+    return metadata()["version"]
+
+
+def feed(out_dir: Path, url: str) -> Path:
+    """``plugins.xml`` for this version; the ZIP is downloaded from the folder ``url``."""
+    m, v = metadata(), version()
+    fields = {
+        "description": m["description"], "about": m["about"], "version": v,
+        "qgis_minimum_version": m["qgisminimumversion"],
+        "qgis_maximum_version": m["qgismaximumversion"],
+        "homepage": m.get("homepage", ""), "author_name": m["author"],
+        # QGIS takes the plugin's folder name from this, up to the first dot
+        "file_name": f"hcd_qgis.{v}.zip",
+        "download_url": f"{url.rstrip('/')}/hcd_qgis-{v}.zip",
+        # listed as stable: experimental plugins are hidden unless a setting is changed
+        "experimental": "False", "deprecated": "False", "tags": m["tags"],
+        "changelog": m["changelog"].strip(),
+    }
+    body = "\n".join(f"    <{k}>{escape(x)}</{k}>" for k, x in fields.items())
+    out = out_dir / "plugins.xml"
+    out.write_text(f"<?xml version='1.0' encoding='UTF-8'?>\n<plugins>\n"
+                   f"  <pyqgis_plugin name={quoteattr(m['name'])} version={quoteattr(v)}>\n"
+                   f"{body}\n  </pyqgis_plugin>\n</plugins>\n", encoding="utf-8")
+    print(out)
+    return out
 
 
 def _walk(src: Path, skip=SKIP):
@@ -96,8 +131,12 @@ def main() -> None:
     g.add_argument("--samples", type=Path, default=ROOT / "data" / "samples",
                    help="folder or hcd-sample-data-*.zip (default: data/samples)")
     g.add_argument("--no-samples", action="store_true")
+    ap.add_argument("--repo-url", help="address of the release's files; also write "
+                                       "plugins.xml, the Plugin Manager's update feed")
     a = ap.parse_args()
     build(a.out, None if a.no_samples else a.samples)
+    if a.repo_url:
+        feed(a.out, a.repo_url)
 
 
 if __name__ == "__main__":
