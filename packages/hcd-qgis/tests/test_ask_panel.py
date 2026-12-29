@@ -222,3 +222,46 @@ def test_folding_is_remembered(dock):
     assert dock.ask.body.isHidden() and QSettings().value(OPEN_KEY) == "false"
     dock.ask.fold.setChecked(True)
     assert not dock.ask.body.isHidden()
+
+
+def test_question_boxes_are_as_tall_as_their_text(dock):
+    """Also when the strip is dragged taller than it needs: the spare room is not theirs."""
+    from hcd_qgis.assistant_panel import QuickReply
+
+    dock.resize(480, 900)
+    dock.show()
+    dock.ask.fold.setChecked(True)
+    dock.wizard.go(0)
+    dock.ask.forget("city")            # no answer on show: it would take the spare room
+    checked = 0
+    for height in (None, 320):
+        if height:
+            dock.wizard.set_helper_height(height)
+        for _ in range(20):
+            QgsApplication.processEvents()
+        for q in dock.ask.quick.findChildren(QuickReply):
+            if q.isVisible():
+                checked += 1
+                assert abs(q.height() - q.heightForWidth(q.width())) <= 1, (height, q.text())
+    assert checked >= 2
+
+
+def test_zone_columns_fill_the_table():
+    from hcd_qgis.fit_table import FitTable
+    from qgis.PyQt.QtWidgets import QTableWidgetItem
+
+    t = FitTable(1, 6)
+    t.setHorizontalHeaderLabels(["Zone", "Status", "ha", "Score", "Zoning", "Why rejected"])
+    t.verticalHeader().setVisible(False)
+    for c, x in enumerate(["Z01", "proposed", "0.21", "0.70", "MX-1", "within 3 m of a street"]):
+        t.setItem(0, c, QTableWidgetItem(x))
+    t.show()
+    for reason in (False, True):
+        t.setColumnHidden(5, not reason)
+        for w in (460, 640, 900):
+            t.resize(w, 200)
+            t.fit()
+            widths = [t.columnWidth(c) for c in range(6 if reason else 5)]
+            assert sum(widths) == t.viewport().width(), (reason, w, widths)
+            assert all(widths[c] >= t.sizeHintForColumn(c) for c in range(5))
+    t.close()

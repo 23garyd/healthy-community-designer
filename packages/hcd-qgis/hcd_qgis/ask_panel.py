@@ -15,7 +15,7 @@ import traceback
 
 from hcd_core.agent.ask import StepHelper, suggestions
 from qgis.core import Qgis, QgsApplication, QgsTask
-from qgis.PyQt.QtCore import QSettings, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QSettings, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
@@ -141,6 +141,7 @@ class AskPanel(QWidget):
         row.addWidget(self.input, 1)
         row.addWidget(self.ask_btn)
         b.addLayout(row)
+        b.addStretch(0)     # spare height goes here, not into the question boxes
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self._on_fold(self.fold.isChecked(), save=False)
 
@@ -186,6 +187,11 @@ class AskPanel(QWidget):
         self.quick.setVisible(bool(opts))
         if not answered:                    # with an answer up, keep the height the user set
             self.resized.emit()
+            QTimer.singleShot(0, self._settle)  # Qt shows and measures new boxes a beat later
+
+    def _settle(self) -> None:
+        if not self.has_answers:
+            self.resized.emit()
 
     def _short(self) -> bool:
         return 0 < self.dock.height() < 700
@@ -193,7 +199,10 @@ class AskPanel(QWidget):
     def wanted_height(self) -> int:
         """As tall as the content, but never more than half of the panel."""
         self.layout().activate()
-        h = self.sizeHint().height()
+        # for this width: the plain size hint guesses how the questions wrap, too tall
+        h = self.layout().totalHeightForWidth(max(self.width(), 200))
+        if h < 0:
+            h = self.sizeHint().height()
         if not self.fold.isChecked() or self.view.isHidden():
             return h
         doc = self.view.document()

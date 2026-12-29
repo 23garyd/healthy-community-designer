@@ -62,6 +62,7 @@ from qgis.PyQt.QtWidgets import (
 from . import styles
 from .ask_panel import AskPanel
 from .assistant_panel import AssistantPanel
+from .fit_table import FitTable
 from .popup import PickFeatureTool, ZoneInspectTool, ZonePopup, zone_html
 from .qgis_io import (
     layer_to_gdf,
@@ -571,17 +572,13 @@ class HcdDock(QDockWidget):
         v.addWidget(self.show_rej)
         v.addWidget(self._small("Click a zone on the map, or a row below, to see its details "
                                 "and parcels.", "#185fa5"))
-        self.table = QTableWidget(0, 6)
+        self.table = FitTable(0, 6)
         self.table.setHorizontalHeaderLabels(["Zone", "Status", "ha", "Score", "Zoning",
                                               "Why rejected"])
         self.table.setColumnHidden(5, True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
-        hh = self.table.horizontalHeader()
-        for i in range(5):
-            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         self.table.setMinimumHeight(180)
         self.table.itemSelectionChanged.connect(self._zoom_to_selected)
         v.addWidget(self.table, 1)
@@ -1675,6 +1672,7 @@ class HcdDock(QDockWidget):
                 if c == 5 and txt:
                     it.setToolTip(txt)
                 self.table.setItem(r, c, it)
+        self.table.fit()
 
     def _apply_filter(self, *_):
         lyr = self.zones_layer
