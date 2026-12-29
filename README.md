@@ -2,11 +2,11 @@
 
 A QGIS plugin that finds land where a new park would help a neighbourhood most and could
 realistically be built, and lets a planner refine the result in plain English with an AI
-assistant (Claude). Every edit the assistant proposes is drawn by fixed rules, checked
-against the same rules as the search, shown as a runnable QGIS script, and applied only
-when the planner says so.
+assistant (Claude). Claude reshapes zones and parks directly, names any rule the new shape
+breaks, and every change can be undone; new parks and plans wait for the planner to apply
+them. Every shape is drawn by fixed rules and comes with a runnable QGIS script.
 
-**Status: v0.4.2, tester release (December 2026).** Sample city: Syracuse, NY, with the
+**Status: v0.5.0, tester release (December 2026).** Sample city: Syracuse, NY, with the
 Near Westside community preset. QGIS 3.44 LTR on Windows 10/11 (64-bit) or macOS; one ZIP,
 and the plugin installs the Python packages it needs itself (decisions
 [0017](docs/decisions/0017-windows-support.md), [0018](docs/decisions/0018-one-zip-first-run-setup.md)).
@@ -36,7 +36,7 @@ No Terminal, and no administrator rights after QGIS is installed.
    qgis_app.dll … An Application Control policy has blocked this file"*, see
    [If something goes wrong](#if-something-goes-wrong).
 
-2. **Download the plugin**: `hcd_qgis-0.4.2.zip` from the repository's **Releases** page
+2. **Download the plugin**: `hcd_qgis-0.5.0.zip` from the repository's **Releases** page
    (or the copy you were sent). Don't unzip it. It includes the Syracuse sample data.
 
 3. **Install it**: *Plugins ▸ Manage and Install Plugins ▸ Install from ZIP* → choose the
@@ -48,13 +48,24 @@ No Terminal, and no administrator rights after QGIS is installed.
    says so, quit and reopen QGIS. Then open the plugin again. On Windows the first start
    after that can take about 30 seconds while Windows scans the new files.
 
-5. **Add the API key** the first time you reach the last step, *Design with AI*: paste it in
+5. **Add the API key** the first time you ask Claude a question or reach *Design with AI*: paste it in
    the box that appears and press *Save key*. QGIS stores it in its encrypted password
    store (it may ask you to create a QGIS master password; remember it).
 
 *Plugins ▸ Healthy Community Designer ▸ Set up Python packages…* reopens the setup window
 at any time; its **Copy report** button copies what it found about your QGIS, to paste
 into a bug report.
+
+### Updating
+**Once**, right after starting QGIS and before opening the plugin: *Plugins ▸ Manage and
+Install Plugins ▸ Settings ▸ Plugin Repositories ▸ Add…*, name **HCD**, URL
+
+```
+https://github.com/23garyd/healthy-community-designer/releases/latest/download/plugins.xml
+```
+
+Then *Upgradeable* ▸ **Healthy Community Designer** ▸ **Upgrade Plugin**, and restart QGIS.
+From then on QGIS says when a new version is out. The API key and Python packages are kept.
 
 ### Try it (5 minutes)
 1. *Choose a city* → **Syracuse** → Next.
@@ -66,8 +77,8 @@ into a bug report.
    park."**
 6. **Script (A1)…** → **Run in QGIS**: QGIS redraws the park with its own Processing tools
    and says it matches. Close the dialog.
-7. Type **"Keep A1 5 m back from Fitch St."** Claude makes a revision, A2. Press **Apply**,
-   then **Undo**.
+7. Type **"Pull the Fitch St side in 5 m."** Claude changes the shape right away; the old
+   outline stays as a dashed line. Press **Undo this change**.
 8. Ask **"What would a 5 m road setback change?"**, then **Apply** the settings proposal
    (the search re-runs) and **Undo** it.
 
@@ -101,7 +112,7 @@ troubleshooting section.
 | Area | What you can do |
 |---|---|
 | Wizard (steps 1–8) | Choose Syracuse; study the whole city or a community (census tracts, a preset, or any boundary layer); see data sources and accuracy; set suitability, eligible zoning districts and zone rules; search; review, edit, re-validate and export zones. |
-| Design with AI (step 9) | Ask questions about the study area; set a goal ("+10% park area"); have Claude propose park expansions, parks on candidate zones or parcels, and merges; **revise** a proposal ("make it smaller", "keep it 5 m off Gifford St", "only 10 m"); **preview search settings** ("what would a 5 m road setback change?"). You Apply, Reject or **Undo**. |
+| Design with AI (step 9) | Ask questions about the study area; set a goal ("+10% park area"); have Claude propose park expansions, parks on candidate zones or parcels, and merges; **reshape** any zone or park directly ("pull the Fitch St side in 8 m", "make it 0.3 ha", "split it in two"), with concerns named and one-click Undo; **preview search settings** ("what would a 5 m road setback change?"). You Apply, Reject or **Undo**. |
 | Scripts | Every proposal is a QGIS Processing script: read the steps in plain words, run them in QGIS (the result is compared with HCD's shape), save the script with its input data, or copy it. *Save design…* writes the applied design plus a script that rebuilds it. |
 
 **Held back in this version** (decision [0016](docs/decisions/0016-tester-release.md)):
@@ -125,7 +136,8 @@ packages/
   hcd-qgis/     the QGIS plugin (wizard dock, Design with AI page, scripts).
   hcd-cli/      command line: hcd describe, batch runs.
 docs/           architecture, criteria spec, decision records (docs/decisions), user guide
-evals/          assistant evaluation cases (scripts/run_agent_evals.py)
+evals/          evaluation cases: design assistant (scripts/run_agent_evals.py), Ask Claude
+                (scripts/run_ask_evals.py)
 scripts/        setup, data building, QGIS environment checks, terminal chat
 data/samples/   sample study packages (not committed — release download)
 ```
@@ -166,7 +178,9 @@ revision through QGIS's own Processing and checks it matches HCD's geometry.
 
 ### More
 - Plugin internals and the wizard pages: [`packages/hcd-qgis/README.md`](packages/hcd-qgis/README.md)
-- Decisions, newest first: [0018](docs/decisions/0018-one-zip-first-run-setup.md) one
+- Decisions, newest first: [0020](docs/decisions/0020-edit-geometry.md) Claude changes
+  shapes itself · [0019](docs/decisions/0019-tabbed-panel-and-questions-on-every-step.md)
+  tabbed panel, questions on every step · [0018](docs/decisions/0018-one-zip-first-run-setup.md) one
   ZIP, first-run setup · [0017](docs/decisions/0017-windows-support.md) Windows ·
   [0016](docs/decisions/0016-tester-release.md) tester release ·
   [0015](docs/decisions/0015-qgis-scripts-revisions-settings.md) scripts, revisions,

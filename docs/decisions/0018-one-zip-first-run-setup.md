@@ -94,3 +94,11 @@ was found in QGIS's auth database with no prompt.
   in the plugin can change that (0017).
 - If the plugin is ever published on plugins.qgis.org, the bundled sample data must move
   to a download (size limit) and the core may move to a pip-installed package.
+
+## Update (0.5.0): updates through the Plugin Manager
+Each release also carries `plugins.xml`, the list QGIS's Plugin Manager reads. Testers add
+`…/releases/latest/download/plugins.xml` once under *Settings ▸ Plugin Repositories*; QGIS
+then offers each new version under *Upgradeable*. The release must not be a draft or a
+pre-release ("latest" skips both), and its tag must equal the version in `metadata.txt`.
+Checked in QGIS 3.44.14 on Linux, 0.4.2 → 0.5.0; not yet on Windows or macOS. On Windows,
+update before opening the panel, because an open sample layer locks its file.

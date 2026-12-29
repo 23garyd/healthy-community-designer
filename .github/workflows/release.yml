@@ -2,6 +2,9 @@ name: Release plugin ZIP
 
 # Builds hcd_qgis-<version>.zip (plugin + hcd_core + Syracuse sample) and attaches it to
 # the GitHub release, so testers install one file with "Install from ZIP" (decision 0018).
+# plugins.xml goes with it: QGIS's Plugin Manager reads it from
+#   https://github.com/23garyd/healthy-community-designer/releases/latest/download/plugins.xml
+# and offers Upgrade to everyone who added that address.
 on:
   release:
     types: [published]
@@ -39,6 +42,8 @@ jobs:
           done
           test -f hcd-sample-data-syracuse.zip
       - name: Build
-        run: python scripts/build_plugin_zip.py --samples hcd-sample-data-syracuse.zip
+        run: |
+          python scripts/build_plugin_zip.py --samples hcd-sample-data-syracuse.zip \
+            --repo-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
       - name: Attach to the release
-        run: gh release upload "$TAG" dist/hcd_qgis-*.zip --clobber -R "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" dist/hcd_qgis-*.zip dist/plugins.xml --clobber -R "$GITHUB_REPOSITORY"

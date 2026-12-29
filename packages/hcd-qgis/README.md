@@ -56,7 +56,7 @@ the page is complete, and the reason is shown just above it.
    "expand Skiddy Park by 20 m", "merge the small zones on Gifford St". Claude reads the
    map through tools and **proposes** edits, which are built by fixed rules and checked by
    the same gate as the search. Its questions appear as clickable answers; a plan arrives
-   ticked in the *Proposals* checklist. Nothing changes until you press **Apply**;
+   ticked in the *Proposals* checklist. Proposals wait for **Apply** (shape edits do not, see 0020);
    proposals that fail the gate cannot be applied. **Undo** puts an applied proposal back
    to pending (applied search settings: the search re-runs with the earlier settings).
    The box under the list explains the selected proposal. Pending proposals are drawn in the
@@ -69,9 +69,8 @@ the page is complete, and the reason is shown just above it.
      **Run in QGIS** adds the result to the group *HCD scripts* and says whether it
      matches; **Save as…** writes the script with a copy of its inputs, so it runs alone
      ([0016](../../docs/decisions/0016-tester-release.md)).
-   - Claude can **revise** a proposal ("make it smaller", "keep it 5 m off Gifford St",
-     "only 10 m") instead of starting over; the revision replaces it when applied, and
-     rejecting the revision brings the original back.
+   - Claude can **revise** a park expansion to another distance ("only 10 m"); the revision
+     replaces it when applied, and rejecting the revision brings the original back.
    - Claude can **try other search settings** ("what would a 5 m road setback change?"):
      a settings proposal shows zones before vs after; applying it re-runs the search
      without leaving the page, and the conversation continues.
@@ -85,6 +84,19 @@ the page is complete, and the reason is shown just above it.
    The same session also works from the Python console: `from hcd_qgis.agent_console
    import start; hcd = start()`.
 
+**Where the panel sits** ([0019](../../docs/decisions/0019-tabbed-panel-and-questions-on-every-step.md)):
+a tab in QGIS's left column beside Layers and Browser (`placement.py`); switch with the tabs
+at the bottom, or press the toolbar button to bring it to the front.
+
+**Reshaping** ([0020](../../docs/decisions/0020-edit-geometry.md)): on step 9 tell Claude what to
+change ("split Z04 in two"). It is done at once, concerns are named, Undo takes it back. The
+same request typed under *Ask Claude* on step 8 is carried out on step 9.
+
+**Ask Claude** (steps 1–8, `ask_panel.py`): click an offered question or type one. The answer
+uses that page's current settings and results (`step_state.py`) and changes nothing. After
+changing `GUIDE` or `ASK_PROMPT` in `hcd_core/agent/ask.py`, re-run
+`scripts/run_ask_evals.py`.
+
 Every choice on every page is one `DockSettings` object (`settings.py`); the search,
 the summary and the export read only from it.
 
@@ -95,7 +107,8 @@ Back/Next container.
 
 `tests/test_dock_smoke.py` drives every page headlessly on the real Syracuse package
 (skipped without PyQGIS or without `data/samples/syracuse_city.gpkg`).
-`tests/test_assistant_panel.py` and `tests/test_agent_console.py` test the AI page and
+`tests/test_placement.py` tests the tab logic. `tests/test_ask_panel.py`,
+`tests/test_assistant_panel.py` and `tests/test_agent_console.py` test the AI pages and
 session with a scripted stand-in for Claude, so they need no key or network
 (`HCD_LIVE=1` plus a key adds one live call):
 

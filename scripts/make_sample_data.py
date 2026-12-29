@@ -103,6 +103,18 @@ def classed_polygons(r, classes=(0.0, 0.4, 0.55, 0.7, 0.85, 1.01)) -> gpd.GeoDat
     return g
 
 
+#: the one line per layer that step 3 shows; "position" and "check" are the full findings
+SHORT = {
+    "Zoning districts": "Same parcel lines as the city's map",
+    "Existing parks": "±1–10 m. Cemeteries, reservoirs and school grounds are not counted as parks.",
+    "Parcels": "±1–5 m",
+    "Buildings": "±1–3 m",
+    "Population & need": "Averages per block group, not per street",
+    "Suitability (placeholder)": "10 m grid",
+    "Proposed zones": "±5 m",
+}
+
+
 def data_quality(par, layers) -> list[dict]:
     """Merge the city's official park list into the park layer (so official parks count as
     existing and can't be proposed) and measure every layer's accuracy. Mutates ``par`` and
@@ -185,6 +197,8 @@ def data_quality(par, layers) -> list[dict]:
                  "position": "edges follow parcels, less a 3 m building setback and 4 m "
                              "smoothing; ~±5 m overall",
                  "check": "planning-level screening, not survey-grade"})
+    for r in rows:
+        r["short"] = SHORT.get(r["layer"], r["position"])
     return rows
 
 

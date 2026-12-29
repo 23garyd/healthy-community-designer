@@ -238,3 +238,21 @@ def test_vendored_core_is_used(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          check=True, env={**os.environ, "HCD_QGIS_DEPS_BASE": str(tmp_path)})
     assert str(plugins / "hcd_qgis" / "_core") in out.stdout
+
+
+def test_update_feed_points_at_this_version(tmp_path):
+    """plugins.xml, which QGIS's Plugin Manager reads to offer Upgrade."""
+    import importlib.util
+    import xml.etree.ElementTree as ET
+
+    spec = importlib.util.spec_from_file_location(
+        "build_plugin_zip", ROOT / "scripts" / "build_plugin_zip.py")
+    b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b)
+    x = ET.parse(b.feed(tmp_path, "https://example.org/dl/0.5.0/")).getroot()
+    p = x.find("pyqgis_plugin")
+    v = b.version()
+    assert p.get("version") == p.findtext("version") == v
+    assert p.findtext("download_url") == f"https://example.org/dl/0.5.0/hcd_qgis-{v}.zip"
+    assert p.findtext("file_name").partition(".")[0] == "hcd_qgis"     # the folder name
+    assert p.findtext("experimental") == "False"                       # else it is hidden

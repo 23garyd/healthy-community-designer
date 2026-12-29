@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hcd_core.agent.prompts import PROMPT_VERSION, SYSTEM_PROMPT
-from hcd_core.agent.tools import PAUSE_TOOLS, PROPOSE_TOOLS, TOOLS, ToolRunner
+from hcd_core.agent.tools import EDIT_TOOLS, PAUSE_TOOLS, PROPOSE_TOOLS, TOOLS, ToolRunner
 from hcd_core.agent.workspace import DesignWorkspace
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -59,6 +59,7 @@ class TurnResult:
     question: dict | None = None          # set when the model called ask_user
     plan: dict | None = None              # set when the model called submit_plan
     new_proposals: list[str] = field(default_factory=list)
+    edits: list[str] = field(default_factory=list)   # shape edits now in the design (0020)
     tool_calls: list[dict] = field(default_factory=list)
     usage: dict = field(default_factory=dict)
     seconds: float = 0.0
@@ -172,19 +173,34 @@ class DesignAgent:
     def undo(self, ids: list[str]) -> list[str]:
         """The person undoes applied proposals (called by the UI): each goes back to
         pending, and what it replaced comes back."""
-        done, back = [], []
+        done, back, edits = [], [], []
         for pid in ids:
             if pid in self.ws.proposals and self.ws.proposals[pid].status == "applied":
+                p = self.ws.proposals[pid]
                 back += self.ws.unapply(pid)
-                done.append(pid)
+                if "edits" in p.params:            # taken back altogether, with its parts
+                    edits += [i for i in p.params.get("group", [pid]) if i not in edits]
+                else:
+                    done.append(pid)
+        said = []
         if done:
-            note = (f"[The planner undid {', '.join(done)} in the plugin; "
-                    f"{'it is' if len(done) == 1 else 'they are'} pending again")
+            said.append(f"undid {', '.join(done)}; "
+                        f"{'it is' if len(done) == 1 else 'they are'} pending again")
+        if edits:
+            said.append(f"took back the shape edit {', '.join(edits)}")
+        if said:
+            note = f"[The planner {' and '.join(said)} in the plugin"
             if back:
-                note += f", and {', '.join(back)} (which it had replaced) is applied again"
+                note += (f"; {', '.join(back)}, which it had replaced, "
+                         f"{'is' if len(back) == 1 else 'are'} back as before")
             self._notes.append(note + ".]")
+        done += edits
         self._log("undo", {"undone": done, "restored": back})
         return done
+
+    def tell(self, note: str) -> None:
+        """Something about the screen the model should know with the next message."""
+        self._notes.append(f"[{note}]")
 
     def send(self, text: str) -> TurnResult:
         """One user message → model and tools until the model ends its turn, asks the
@@ -285,6 +301,9 @@ class DesignAgent:
         new = list(self.ws.proposals)[n_before:]
         if name in PROPOSE_TOOLS:
             result.new_proposals += new
+        elif name in EDIT_TOOLS:
+            result.edits = [i for i in [*result.edits, *new]
+                            if self.ws.proposals[i].status == "applied"]
         rec = {"name": name, "input": args, "ok": not is_err, "ms": ms, "new": new}
         if is_err:
             rec["error"] = json.loads(out).get("error")

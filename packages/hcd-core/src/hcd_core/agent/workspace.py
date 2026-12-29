@@ -134,6 +134,10 @@ class Proposal:
     #: brings this one back as it was
     superseded_by: str | None = None
     prior_status: str | None = None
+    #: edit_geometry (decision 0020): what a planner should know about the shape, in
+    #: sentences, and each step as (words, land added, land taken away)
+    concerns: list[str] = field(default_factory=list)
+    edit_steps: list[tuple] = field(default_factory=list)
 
     @property
     def area_ha(self) -> float:
@@ -150,6 +154,7 @@ class Proposal:
             "parcels": self.parcels[:8],
             **({"revises": self.revises} if self.revises else {}),
             **({"preview": self.preview} if self.preview else {}),
+            **({"concerns": self.concerns} if self.concerns else {}),
         }
 
 
@@ -368,8 +373,8 @@ class DesignWorkspace:
         skip = {skip} if isinstance(skip, str) else set(skip or ())
         out = []
         for pid, pr in self.proposals.items():
-            if pid in skip or pr.status not in ("pending", "applied") or not pr.valid \
-                    or pr.geometry is None:
+            if pid in skip or pr.status not in ("pending", "applied") or pr.geometry is None \
+                    or not (pr.valid or pr.status == "applied"):
                 continue
             if g.intersection(pr.geometry).area > 5.0:
                 out.append(f"overlaps proposal {pid}")
@@ -562,8 +567,11 @@ class DesignWorkspace:
 
     def unapply(self, pid: str) -> list[str]:
         """Called by the **person**: undo an applied proposal. It goes back to pending,
-        and anything it replaced comes back as it was. → ids brought back."""
+        and anything it replaced comes back as it was. A shape edit is taken back
+        altogether instead. → ids brought back."""
         pr = self.proposals[pid]
+        if "edits" in pr.params:
+            return [i for i in self.undo_edit(pid)["back"] if i in self.proposals]
         if pr.status != "applied":
             raise ValueError(f"{pid} is {pr.status}, not applied")
         if pr.action == "search_settings":
@@ -756,6 +764,25 @@ class DesignWorkspace:
             raise ValueError(f"{streets[0]} does not run within "
                              f"{d + STREET_REACH_M:g} m of this proposal")
         return row.buffer(d), streets[0], {"street": streets[0], "streets": streets}
+
+    # ---------------------------------------------------- shape edits (decision 0020)
+    def describe_shape(self, fid: str) -> dict:
+        """The sides and corners of a zone, proposal or park, and what each borders."""
+        from hcd_core.agent.edit import describe
+
+        return describe(self, fid)
+
+    def edit_geometry(self, fid: str, operations, name: str | None = None,
+                      rationale: str = "") -> list[Proposal]:
+        """Change a shape; the result is in the design at once (see ``agent.edit``)."""
+        from hcd_core.agent.edit import edit
+
+        return edit(self, fid, operations, name=name, rationale=rationale)
+
+    def undo_edit(self, pid: str) -> dict:
+        from hcd_core.agent.edit import undo
+
+        return undo(self, pid)
 
     # ------------------------------------------------------- search settings
     def zone_summary(self, z=None) -> dict:

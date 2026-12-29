@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
@@ -50,12 +51,27 @@ class WizardPage:
             return str(e)
 
 
-CHIP = ("QToolButton{border:1px solid #bbb; border-radius:11px; min-width:20px; "
-        "min-height:20px; font-size:11px; color:#666; background:#f4f4f4}"
+# Colours that suit a light and a dark QGIS: fills are see-through tints of what is behind
+# them, and no text colour is set, so the theme's own is used. (Not ``palette(window-text)``:
+# Qt reads that once, and it stays wrong after a switch of theme.) Only text on the solid
+# green has a fixed colour.
+#: the numbers at the top: solid = this step, tinted = done, outline = not reached yet
+CHIP = ("QToolButton{border:1px solid rgba(128,128,128,150); border-radius:13px; "
+        "min-width:24px; min-height:24px; font-size:13px; background:transparent}"
+        "QToolButton[done='true']{background:rgba(67,160,71,70); "
+        "border-color:rgba(67,160,71,190)}"
+        "QToolButton[done='true']:hover{background:rgba(67,160,71,120)}"
+        "QToolButton:disabled{color:rgba(128,128,128,210); background:transparent; "
+        "border-color:rgba(128,128,128,90)}"
         "QToolButton:checked{background:#2e7d32; color:white; border-color:#2e7d32;"
-        "font-weight:bold}"
-        "QToolButton[done='true']{background:#c8e6c9; color:#1b5e20; border-color:#81c784}"
-        "QToolButton:disabled{color:#bbb; background:#fafafa; border-color:#ddd}")
+        "font-weight:bold}")
+#: the main button of a page: Next, Search, Send
+GREEN_BUTTON = ("QPushButton{background:#2e7d32; color:white; font-weight:bold; border:none; "
+                "border-radius:4px; padding:%s}"
+                "QPushButton:hover{background:#388e3c}"
+                "QPushButton:pressed{background:#1b5e20}"
+                "QPushButton:disabled{background:rgba(128,128,128,60); "
+                "color:rgba(128,128,128,210)}")
 
 
 class Wizard(QWidget):
@@ -79,32 +95,37 @@ class Wizard(QWidget):
         self._chips_row.setContentsMargins(8, 8, 8, 0)
         v.addWidget(bar)
 
-        self.step_lbl = QLabel()
-        self.step_lbl.setStyleSheet("color:#888; font-size:11px; padding:0 8px")
-        v.addWidget(self.step_lbl)
         self.title_lbl = QLabel()
-        self.title_lbl.setStyleSheet("font-size:15px; font-weight:bold; padding:0 8px 2px 8px")
+        self.title_lbl.setIndent(0)       # in line with the text under it
+        self.title_lbl.setStyleSheet("font-size:18px; font-weight:bold; padding:2px 8px")
         v.addWidget(self.title_lbl)
 
+        # the page, and under it an optional panel shared by all steps (``set_helper``);
+        # the user can drag the line between them
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.setChildrenCollapsible(False)
         self.stack = QStackedWidget()
-        v.addWidget(self.stack, 1)
+        self.stack.setMinimumHeight(120)
+        self.split.addWidget(self.stack)
+        self.split.setStretchFactor(0, 1)
+        self.helper: QWidget | None = None
+        v.addWidget(self.split, 1)
 
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         line.setStyleSheet("color:#ddd")
         v.addWidget(line)
         self.hint = QLabel()
+        self.hint.setIndent(0)
         self.hint.setWordWrap(True)
-        self.hint.setStyleSheet("color:#c77700; font-size:11px; padding:0 8px")
+        self.hint.setStyleSheet("color:#c77700; font-size:12px; padding:0 8px")
         v.addWidget(self.hint)
         nav = QHBoxLayout()
         nav.setContentsMargins(8, 2, 8, 8)
         self.back_btn = QPushButton("‹ Back")
         self.next_btn = QPushButton("Next ›")
         self.next_btn.setDefault(True)
-        self.next_btn.setStyleSheet("QPushButton{background:#2e7d32; color:white; "
-                                    "font-weight:bold; padding:5px 14px}"
-                                    "QPushButton:disabled{background:#c8c8c8; color:#f4f4f4}")
+        self.next_btn.setStyleSheet(GREEN_BUTTON % "5px 14px")
         self.back_btn.clicked.connect(self.back)
         self.next_btn.clicked.connect(self.next)
         nav.addWidget(self.back_btn)
@@ -138,6 +159,18 @@ class Wizard(QWidget):
         """Call once every page is added."""
         self._chips_row.addStretch(1)
         self._show(self.index)
+
+    def set_helper(self, widget: QWidget) -> None:
+        """A panel shown under the page on every step (Ask Claude, decision 0019)."""
+        self.helper = widget
+        self.split.addWidget(widget)
+        self.split.setStretchFactor(1, 0)
+
+    def set_helper_height(self, h: int) -> None:
+        total = self.split.height()
+        if self.helper is not None and total > 0:
+            h = min(h, max(total - 120, 60))
+            self.split.setSizes([total - h, h])
 
     # ------------------------------------------------------------------ state
     @property
@@ -175,7 +208,6 @@ class Wizard(QWidget):
     def _show(self, i: int) -> None:
         self.stack.setCurrentIndex(i)
         p = self.pages[i]
-        self.step_lbl.setText(f"Step {i + 1} of {len(self.pages)}")
         self.title_lbl.setText(p.title)
         if p.on_enter is not None:
             p.on_enter()

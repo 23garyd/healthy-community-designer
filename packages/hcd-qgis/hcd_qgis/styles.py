@@ -34,9 +34,14 @@ def _fill(**kw) -> QgsFillSymbol:
     return QgsFillSymbol.createSimple({k: v for k, v in kw.items() if k != "label"})
 
 
-def style_zones(layer) -> None:
+def style_zones(layer, edited=()) -> None:
+    """``edited``: zones Claude reshaped (decision 0020). The design layer shows their new
+    shape, so the original is not drawn underneath it."""
     cats = [QgsRendererCategory(k, _fill(**v), v["label"]) for k, v in STATUS_STYLE.items()]
-    layer.setRenderer(QgsCategorizedSymbolRenderer("status", cats))
+    ids = ", ".join("'" + str(z).replace("'", "''") + "'" for z in sorted(edited))
+    attr = f"CASE WHEN \"zone_id\" IN ({ids}) THEN 'edited' ELSE \"status\" END" if ids \
+        else "status"
+    layer.setRenderer(QgsCategorizedSymbolRenderer(attr, cats))
     # no labels: zone details open in a popup when a zone is clicked
     layer.setLabelsEnabled(False)
     layer.triggerRepaint()

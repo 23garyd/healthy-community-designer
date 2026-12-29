@@ -33,6 +33,7 @@ class CommunityPreset:
     city: str                     # StudyArea key of the parent city
     tracts: tuple[str, ...]       # 6-digit census tract codes, e.g. "003000" = tract 30
     source: str                   # where the definition comes from
+    note: str = ""                # one line for the user, shown under the preset
 
 
 PRESETS: dict[str, CommunityPreset] = {
@@ -45,6 +46,7 @@ PRESETS: dict[str, CommunityPreset] = {
                "Westside, plus tract 40, which lies between them and is not assigned to a "
                "single neighbourhood (checked 2026-11-04). About 6,600 residents. "
                "Neighbourhood lines do not follow tracts exactly; add or remove tracts.",
+        note="Tracts only approximate the neighbourhood's real edges.",
     ),
 }
 
