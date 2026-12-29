@@ -19,6 +19,7 @@ The script reads the study layers around the proposal from a small GeoPackage th
     existing_parks  every existing park polygon (what new land may not overlap)
     parks           existing parks as units with their park_id (P01 …)
     zones           the candidate zones the proposals were built from, keyed zone_key
+    edit_shapes     for shape edits: the land each step added or took away (0020)
 """
 from __future__ import annotations
 
@@ -257,7 +258,9 @@ class Builder:
         return out
 
     def _build(self, pr, pid: str) -> Var:
-        if pr.revises:
+        if pr.edit_steps:
+            out = self._edit(pr)
+        elif pr.revises:
             out = self._revision(pr)
         elif pr.action == "expand_park":
             out = self._expand(pr, pr.target, pr.params["distance_m"],
@@ -342,6 +345,35 @@ class Builder:
         parts = self.explode(m, f"{base}_parts")
         parts = self.min_area(parts, 1.0, f"{base}_parts_kept")
         return self.dissolve(parts, f"{base}_result")
+
+    def _edit(self, pr):
+        """A shape edit (0020): each step takes away and adds the land HCD worked out for
+        it, so every change can be seen and checked on its own."""
+        base, src = pr.proposal_id.lower(), pr.params["source"]
+        words = "; ".join(w for w, _, _ in pr.edit_steps)
+        g = self.result(src) if src in self.ws.proposals else self.feature(src, pr)
+        self._header(pr, f"{src}: {words}")
+        for k, (what, add, cut) in enumerate(pr.edit_steps, 1):
+            text = f"{k}. {what}"
+            for kind, land in (("cut", cut), ("add", add)):
+                if land is None:
+                    continue
+                piece = self.select("edit_shapes", [("edit_key", "=",
+                                                     f"{pr.proposal_id}-{k}-{kind}")],
+                                    f"{base}_{k}_{kind}", text + (
+                                        ": the land taken away" if kind == "cut" else
+                                        ": the land added"))
+                g = self.difference(g, piece, f"{base}_{k}_less") if kind == "cut" else \
+                    self.merge([g, piece], f"{base}_{k}_more")
+                text = f"{k}. …"
+        if pr.action == "expand_park" and src in self.ws.parks.index:
+            g = self.difference(g, self.feature(src), f"{base}_added",
+                                "only the land added to the park")
+        if "group" in pr.params:
+            part = self.select("edit_shapes", [("edit_key", "=", f"{pr.proposal_id}-part")],
+                               f"{base}_outline", f"this part ({pr.name.split(' · ')[-1]})")
+            g = self.intersection(g, part, f"{base}_part")
+        return self.dissolve(g, f"{base}_result")
 
     def _revision(self, pr):
         ws, base = self.ws, pr.proposal_id.lower()
@@ -526,9 +558,12 @@ def _sources(ws, pid: str, seen=None) -> list:
     pr = ws.proposals[pid]
     out = [pr.geometry] if pr.geometry is not None else []
     d = float(pr.params.get("distance_m") or 0)
-    if pr.action == "expand_park":
+    if pr.action == "expand_park" and pr.target in ws.parks.index:
         out.append(ws.parks.geometry.loc[pr.target].buffer(d))
     out += [g for _, g in pr.zone_inputs.values()]
+    out += [g for _, add, cut in pr.edit_steps for g in (add, cut)]
+    if pr.edit_steps and pr.params["source"] in ws.parks.index:
+        out.append(ws.parks.geometry.loc[pr.params["source"]])
     for fid in pr.params.get("ids", []) + pr.params.get("parcel_ids", []):
         if fid in ws.proposals:
             out += _sources(ws, fid, seen)
@@ -619,6 +654,17 @@ def export_inputs(ws, pids: list[str], path: str) -> str:
         {"zone_key": list(zrows), "zone_id": [v[0] for v in zrows.values()],
          "search_run": [v[1] for v in zrows.values()]},
         geometry=[v[2] for v in zrows.values()], crs=crs)
+    erows = {}
+    for pid in allp:
+        pr = ws.proposals[pid]
+        for k, (_, add, cut) in enumerate(pr.edit_steps, 1):
+            erows |= {f"{pid}-{k}-{n}": g for n, g in (("add", add), ("cut", cut))
+                      if g is not None}
+        if "group" in pr.params:
+            erows[f"{pid}-part"] = pr.geometry
+    if erows:
+        layers["edit_shapes"] = gpd.GeoDataFrame(
+            {"edit_key": list(erows)}, geometry=list(erows.values()), crs=crs)
     if os.path.exists(path):
         os.remove(path)
     for name, gdf in layers.items():

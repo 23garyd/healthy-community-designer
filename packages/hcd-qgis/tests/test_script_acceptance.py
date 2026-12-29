@@ -148,3 +148,21 @@ def test_revise_zone_park(ws, tmp_path, kind):
         r = ws.revise(pid, remove_parcels=[a.parcels[0]["parcel_id"]])
     assert r.geometry is not None, f"{kind}: nothing left"
     _assert_same(ws, r.proposal_id, tmp_path)
+
+
+EDITS = {
+    "side in": {"op": "move_side", "sides": ["S1"], "direction": "in", "distance_m": 5},
+    "side out": {"op": "move_side", "sides": ["S1"], "direction": "out", "distance_m": 5},
+    "resize": {"op": "resize", "change_pct": -25},
+    "straighten": {"op": "straighten"},
+    "turn": [{"op": "rotate", "degrees_clockwise": 15}, {"op": "shift", "direction": "west",
+                                                        "distance_m": 4}],
+    "split": [{"op": "straighten"}, {"op": "split", "shares": [2, 1], "gap_m": 3}],
+}
+
+
+@pytest.mark.parametrize("kind", list(EDITS))
+def test_shape_edits(ws, tmp_path, kind):
+    """edit_geometry (decision 0020), redrawn by QGIS's own Processing."""
+    for p in ws.edit_geometry(_big_zone(ws), EDITS[kind]):
+        _assert_same(ws, p.proposal_id, tmp_path)

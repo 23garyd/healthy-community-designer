@@ -133,6 +133,7 @@ class HcdDock(QDockWidget):
         self._tracts_layer = None
         self._community_layer = None
         self._study_layer = None
+        self._edited: dict = {}      # zone id → proposals standing for it now (0020)
         self._shown = None           # (zones, summary, impact) on the Results page
         self._build_ui()
         QgsProject.instance().layersAdded.connect(self._refresh_suit_layers)
@@ -176,6 +177,44 @@ class HcdDock(QDockWidget):
         super().resizeEvent(e)
         if getattr(self, "ask", None) is not None and not self.ask.has_answers:
             self._fit_ask()
+
+    def take_to_design(self, request: str) -> str | None:
+        """A change asked for on the Results page is carried out on step 9 (0020).
+        → why not, if it can't be."""
+        ok = self._ready_assist()
+        if ok is not True:
+            return str(ok)
+        self.wizard.go_to("assist")
+        self.assist.send(request)
+        return None
+
+    def show_edited_zones(self, edited: dict) -> None:
+        """Zones reshaped on step 9: the design layer shows them, so the search's original
+        is not drawn, and the zone card and export say what became of them."""
+        self._edited = edited
+        lyr = self._live(self.zones_layer)
+        if lyr is not None and lyr.customProperty("hcd_edited", "") != ",".join(sorted(edited)):
+            lyr.setCustomProperty("hcd_edited", ",".join(sorted(edited)))
+            styles.style_zones(lyr, edited)
+            self._redraw_map()
+
+    def _redraw_map(self) -> None:
+        """Draw every layer afresh. QGIS keeps a picture of each layer, and a redraw that
+        was under way when a layer changed puts the *old* picture back when it finishes: so
+        clear them now, and once more when the current redraw is done."""
+        canvas = self.iface.mapCanvas()
+
+        def again() -> None:
+            try:
+                canvas.mapCanvasRefreshed.disconnect(again)
+            except (TypeError, RuntimeError):
+                return
+            canvas.clearCache()
+            canvas.refresh()
+
+        canvas.mapCanvasRefreshed.connect(again)
+        canvas.clearCache()
+        canvas.refresh()
 
     def _on_zone_selection(self, *_) -> None:
         if self.wizard.current.key == "review":
@@ -1538,6 +1577,7 @@ class HcdDock(QDockWidget):
         grp.insertLayer(0, lyr)
         styles.style_zones(lyr)
         self.zones_layer = lyr
+        self._edited = {}
         lyr.selectionChanged.connect(self._on_zone_selection)
         self.ask.forget("review")       # answers about the previous search
         self._apply_filter()
@@ -1729,7 +1769,12 @@ class HcdDock(QDockWidget):
             return
         self.zones_layer.selectByIds([f.id()])
         avoid = self._zoom_to_feature(f)
-        self._popup.show_beside(zone_html(f, getattr(self, "_parcel_info", {})), avoid)
+        now = self._edited.get(py(f["zone_id"]))
+        note = "" if not now else (
+            "<div style='background:#fff3e0; padding:3px 5px; margin-bottom:4px'>Reshaped on "
+            "step 9: now " + ", ".join(f"<b>{p.area_ha:.2f} ha</b> ({p.proposal_id})"
+                                       for p in now) + ". Below: as the search drew it.</div>")
+        self._popup.show_beside(note + zone_html(f, getattr(self, "_parcel_info", {})), avoid)
 
     def _zoom_to_feature(self, f) -> QRect:
         """Zoom so the zone fills the middle of the map, leaving room for the card on
@@ -1884,6 +1929,10 @@ class HcdDock(QDockWidget):
             os.remove(path)
         gdf[gdf["status"] == "proposed"].to_file(path, layer="proposed_zones", driver="GPKG")
         gdf.to_file(path, layer="all_zones", driver="GPKG")
+        session = getattr(self.assist, "session", None)
+        design = session.ws.design_layer(("applied",)) if session is not None else ()
+        if len(design):                  # reshaped and new parks from step 9 go along
+            design.to_file(path, layer="design", driver="GPKG")
         sa = self.ctx.known_study_area if self.ctx is not None else None
         meta = {"package": self.package, "settings": self.settings().to_dict(),
                 "params": self.params().to_dict(),
@@ -1896,7 +1945,8 @@ class HcdDock(QDockWidget):
                 "summary_html": self.summary.text()}
         with open(path.replace(".gpkg", ".json"), "w", encoding="utf-8") as f:
             json.dump(meta, f, indent=2, default=str)
-        self.iface.messageBar().pushMessage(TAG, f"Exported to {path}",
+        self.iface.messageBar().pushMessage(TAG, f"Exported to {path}" + (
+            " (layer “design” holds the changes made on step 9)" if len(design) else ""),
                                             level=Qgis.MessageLevel.Success, duration=6)
 
     # ------------------------------------------------------------- misc

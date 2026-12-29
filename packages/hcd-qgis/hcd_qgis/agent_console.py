@@ -79,8 +79,16 @@ PENDING_STYLE = {
               "outline_width": "0.8", "outline_style": "dot",
               "label": "Pending — fails the gate"},
 }
-APPLIED_STYLE = {"color": "102,187,106,200", "outline_color": "27,94,32,255",
-                 "outline_width": "0.6"}
+APPLIED_STYLE = {
+    "true": {"color": "102,187,106,200", "outline_color": "27,94,32,255",
+             "outline_width": "0.6", "label": "In the design"},
+    "false": {"color": "102,187,106,200", "outline_color": "230,120,0,255",
+              "outline_width": "0.9", "label": "In the design, with concerns"},
+}
+#: the outline before the latest shape edit (decision 0020)
+BEFORE_LAYER = "HCD shape before the last edit"
+BEFORE_STYLE = {"style": "no", "outline_color": "216,67,21,255", "outline_width": "0.6",
+                "outline_style": "dash"}
 
 
 def _log(msg: str, level=Qgis.MessageLevel.Info) -> None:
@@ -190,7 +198,8 @@ class AssistantSession:
     """
 
     def __init__(self, dock, *, api_key: str | None = None, model: str | None = None,
-                 on_reply=None, on_error=None, on_event=None, quiet: bool = False):
+                 on_reply=None, on_error=None, on_event=None, quiet: bool = False,
+                 keep: AssistantSession | None = None):
         from hcd_core.agent import (
             DEFAULT_MODEL,
             DesignAgent,
@@ -213,7 +222,8 @@ class AssistantSession:
             self._say("No zone search yet: the assistant can expand parks and build parks "
                       "from parcels, but has no candidate zones. Run a search for those.")
         self.dock = dock
-        self.ws = DesignWorkspace(ctx.layers, area, zones=zones, params=dock.params(),
+        # a new conversation about the same results keeps the design (``keep``)
+        self.ws = keep.ws if keep is not None else DesignWorkspace(ctx.layers, area, zones=zones, params=dock.params(),
                                   search=self._search_fn(dock, ctx))
         # created here, so it lives on the GUI thread; a stopped request stops waiting
         self._gui_call = _GuiCall(lambda: self._task is None or self._task.isCanceled())
@@ -225,7 +235,11 @@ class AssistantSession:
         self._task = None
         self._rerun: str | None = None        # a settings proposal whose search is running
         self.last = None
-        self._layers: dict[str, QgsVectorLayer] = {}
+        self._layers: dict[str, QgsVectorLayer] = dict(keep._layers) if keep else {}
+        if keep is not None and any(p.status in ("pending", "applied")
+                                    for p in self.ws.proposals.values()):
+            self.agent.tell("New conversation, same design: list_proposals shows what is "
+                            "already in it")
         self._say(f"Assistant ready on {area.label} — {len(self.ws.parks)} parks, "
                   f"{0 if zones is None else len(zones)} candidate zones. Log: {self.log_path}")
 
@@ -495,7 +509,7 @@ class AssistantSession:
         for old in QgsProject.instance().mapLayersByName(name):
             if old is lyr or old.customProperty("hcd_assistant") != "1":
                 continue
-            if name == "HCD proposals":
+            if name in ("HCD proposals", BEFORE_LAYER):
                 # another session's pending proposals mean nothing to this one
                 QgsProject.instance().removeMapLayer(old.id())
             else:
@@ -506,7 +520,7 @@ class AssistantSession:
         pr = lyr.dataProvider()
         pr.addAttributes([QgsField(n, t) for n, t in FIELDS])
         lyr.updateFields()
-        self._style(lyr, pending=name == "HCD proposals")
+        self._style(lyr, pending=name == "HCD proposals", layer_name=name)
         QgsProject.instance().addMapLayer(lyr, False)
         group = None
         try:
@@ -518,16 +532,17 @@ class AssistantSession:
         return lyr
 
     @staticmethod
-    def _style(lyr: QgsVectorLayer, pending: bool) -> None:
+    def _style(lyr: QgsVectorLayer, pending: bool, layer_name: str = "") -> None:
         from qgis.core import QgsSingleSymbolRenderer
 
-        if pending:
-            cats = [QgsRendererCategory(k == "true", QgsFillSymbol.createSimple(
-                {a: b for a, b in v.items() if a != "label"}), v["label"])
-                for k, v in PENDING_STYLE.items()]
-            lyr.setRenderer(QgsCategorizedSymbolRenderer("valid", cats))
-        else:
-            lyr.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(APPLIED_STYLE)))
+        if layer_name == BEFORE_LAYER:
+            lyr.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(BEFORE_STYLE)))
+            return
+        styles = PENDING_STYLE if pending else APPLIED_STYLE
+        cats = [QgsRendererCategory(k == "true", QgsFillSymbol.createSimple(
+            {a: b for a, b in v.items() if a != "label"}), v["label"])
+            for k, v in styles.items()]
+        lyr.setRenderer(QgsCategorizedSymbolRenderer("valid", cats))
 
     def _fill(self, layer: QgsVectorLayer, gdf) -> None:
         import shapely
@@ -555,6 +570,45 @@ class AssistantSession:
     def _refresh_layers(self) -> None:
         self._fill(self.pending_layer, self.ws.design_layer(("pending",)))
         self._fill(self.design_layer, self.ws.design_layer(("applied",)))
+        self._show_before()
+        if hasattr(self.dock, "show_edited_zones"):
+            self.dock.show_edited_zones(self.edited_zones())
+
+    # ------------------------------------------------------- shape edits (0020)
+    def edited_zones(self) -> dict[str, list]:
+        """Candidate zones whose shape in the design is no longer the search's:
+        zone id → the proposals that stand for it now."""
+        out: dict[str, list] = {}
+        run = self.ws.search_run
+        for p in self.ws.proposals.values():
+            if p.status == "applied" and p.edit_steps:
+                for zid, (r, _) in p.zone_inputs.items():
+                    if r == run:
+                        out.setdefault(zid, []).append(p)
+        return out
+
+    def last_edit(self):
+        """The newest shape edit still in the design, or None."""
+        return next((p for p in reversed(list(self.ws.proposals.values()))
+                     if p.status == "applied" and p.edit_steps), None)
+
+    def shape_before(self, p):
+        """The shape an edit replaced (None for land added to an existing park)."""
+        if p.revises:
+            return self.ws.proposals[p.revises].geometry
+        got = p.zone_inputs.get(p.params["source"])
+        return got[1] if got else None
+
+    def _show_before(self) -> None:
+        import geopandas as gpd
+
+        p = self.last_edit()
+        g = self.shape_before(p) if p is not None else None
+        if g is None and BEFORE_LAYER not in self._layers:
+            return
+        self._fill(self._layer(BEFORE_LAYER), gpd.GeoDataFrame(
+            {"proposal_id": [p.revises or p.target], "name": ["before the last edit"]}
+            if g is not None else {}, geometry=[g] if g is not None else [], crs=self.ws.crs))
 
 
 SCRIPT_GROUP = "HCD scripts"

@@ -170,6 +170,10 @@ def _results(dock) -> dict:
         "added to park area (%)": s.get("pct_increase"), "target (ha)": s.get("target_ha"),
         "target met": s.get("target_met"), "why zones were rejected": s["rejection_reasons"],
         "rejected zones are shown on the map": dock.show_rej.isChecked()}, "zones": listed}
+    if dock._edited:
+        out["reshaped on step 9 since the search"] = {
+            z: [{"id": p.proposal_id, "area_ha": round(p.area_ha, 3), "concerns": p.concerns}
+                for p in ps] for z, ps in dock._edited.items()}
     if note:
         out["zones note"] = note
     if impact:

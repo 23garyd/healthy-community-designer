@@ -303,13 +303,17 @@ class AskPanel(QWidget):
                 self.helper = None
                 self.key_box.setVisible(True)
             self._note(f"No answer: {msg}.{hint}", "#c62828", task.step)
-        elif not a.text:
+        elif not a.text and not a.handoff:
             self._note("Claude returned no answer. Try asking again.", "#c77700", task.step)
         else:
             self.helper.remember(task.step, task.question, a.text)
             cut = " <i>(cut short — ask it to continue)</i>" if a.truncated else ""
             self._add(task.step, md_to_html(a.text) + cut)
         self.refresh_suggestions()
+        if a is not None and a.handoff and task.step == self._step:
+            why = self.dock.take_to_design(task.question)
+            if why:
+                self._note(why, "#c77700", task.step)
 
     def stop(self) -> None:
         t, self._task = self._task, None

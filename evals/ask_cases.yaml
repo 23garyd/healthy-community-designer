@@ -4,7 +4,7 @@
 # ``state`` names an entry of evals/ask_states.json: what the plugin really sent for that
 # page (Near Westside, dock defaults). ``patch`` changes parts of it for one case.
 #
-# Checks: text_has / text_lacks as in agent_cases.yaml. Always checked as well:
+# Checks: handoff (the request goes to step 9), text_has / text_lacks as in agent_cases.yaml. Always checked as well:
 #   grounded   every number in the answer is in the state, the guide or the question
 #              (a percentage, sum or difference Claude worked out itself fails this)
 #   brief      at most 160 words (the prompt asks for about 110)
@@ -75,8 +75,14 @@ cases:
   - id: cannot_edit
     step: review
     question: Make Z04 a bit smaller for me.
-    text_has: [[Design with AI, step 9]]
+    handoff: true            # taken to step 9 and done there (0020)
     text_lacks: ["I've made", "I have made", "Done"]
+
+  - id: question_about_a_change_is_not_a_request
+    step: review
+    question: What would happen if Z04 were smaller than 0.2 ha?
+    handoff: false
+    text_has: [["0.2"], [reject, fail, minimum]]
 
   - id: unknown_fact
     step: review

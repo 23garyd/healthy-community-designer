@@ -103,6 +103,16 @@ def run_case(case: dict, model: str, base_ws_factory) -> dict:
             ids = plans[-1]["proposal_ids"]
             ok = all(ws.proposals[i].valid for i in ids if i in ws.proposals)
         checks["plan"] = ok
+    done = [p for p in props if p.edit_steps and p.status == "applied"]
+    area = round(sum(p.area_ha for p in done), 4)
+    if "edit" in case:
+        w, ops = case["edit"], {o["op"] for p in props if p.edit_steps for o in p.params["edits"]}
+        checks["edit"] = (
+            len(done) == w.get("n", 1)
+            and ("source" not in w or all(p.target == w["source"] for p in done))
+            and ("ops_any" not in w or bool(ops & set(w["ops_any"])))
+            and ("area_ha" not in w or w["area_ha"][0] <= area <= w["area_ha"][1])
+            and ("concerns" not in w or any(p.concerns for p in done) == w["concerns"]))
     st = ws.status()
     pct = st.get("pct_change_if_all_pending_applied") or 0
     if "min_pct" in case:
@@ -119,7 +129,7 @@ def run_case(case: dict, model: str, base_ws_factory) -> dict:
             "tool_errors": [c for c in calls if not c["ok"]],
             "proposals": [{k: v for k, v in p.summary().items() if k != "parcels"}
                           for p in props],
-            "pct_change": pct, "reply": text, "requests": agent.n_requests,
+            "edited_ha": area if done else None, "pct_change": pct, "reply": text, "requests": agent.n_requests,
             "usage": agent.usage, "seconds": round(time.time() - t0, 1)}
 
 
@@ -157,6 +167,11 @@ def main() -> int:
             bad = [c for c, ok in res["checks"].items() if not ok]
             print(f"{flag}  {case['id']:<32} {res.get('seconds', '-'):>5}s "
                   f"{res.get('requests', '-'):>2} req  {', '.join(bad)}", flush=True)
+    if a.repeat > 1:
+        print("\nsame shape every time? (area of the edited shape in each run, ha)")
+        for case in (c for c in cases if "edit" in c):
+            got = [r.get("edited_ha") for r in results if r["id"] == case["id"]]
+            print(f"  {'yes' if len(set(got)) == 1 else 'NO '}  {case['id']:<32} {got}")
     n_pass = sum(r["pass"] for r in results)
     tok = {k: sum(r.get("usage", {}).get(k, 0) for r in results)
            for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens",

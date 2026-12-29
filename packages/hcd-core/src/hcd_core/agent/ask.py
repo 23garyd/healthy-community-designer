@@ -26,7 +26,10 @@ from hcd_core.agent.loop import (
     make_client,
 )
 
-ASK_PROMPT_VERSION = "2026-12-27.1"
+ASK_PROMPT_VERSION = "2026-12-28.1"
+#: ends an answer on step 8 when the user asked for a change to the map: the plugin takes
+#: the request to step 9, where it is carried out (decision 0020)
+HANDOFF = "[[TO STEP 9]]"
 #: earlier question/answer pairs sent along, so "and the second one?" works
 MAX_HISTORY = 4
 #: zones listed in the state; a whole-city search can return hundreds
@@ -87,9 +90,10 @@ is ticked. Clicking a zone or a row selects it and shows its parcels. Before / A
 or shows the zones on the map. Export writes a GeoPackage with the zones and a .json with \
 the settings.
 
-9 Design with AI. A separate chat that can propose changes: turn a zone into a park, expand \
-a park, merge or revise, or try other search settings and compare before and after. The user \
-applies or rejects each proposal.
+9 Design with AI. A separate chat that changes the map. It reshapes zones and parks directly \
+(move a side or corner, resize to an area, straighten, add or drop a lot, split in two), with \
+Undo. It also proposes new parks, expansions, merges and other search settings, which the \
+user applies or rejects.
 """
 
 ASK_PROMPT = f"""\
@@ -117,8 +121,11 @@ shape. Name zones by id and address. If a zone is selected and the user says "th
 mean that one.
 - For a rejected zone, name the rule it failed, its value and the limit, then what would \
 make it pass and what that costs.
-- If they ask you to change something, say which control on which step does it. Changes to a \
-zone's shape or a new park are made on step 9, Design with AI.
+- If they ask you to change a setting, say which control on which step does it.
+- If on step 8 they ask for a change to the map itself (reshape, resize, split or merge a \
+zone, make a park), do not explain how: reply with one short sentence saying you are taking it \
+to Design with AI, then {HANDOFF} on its own line. Only for a request to do it, never for a \
+question about it. On other steps say that step 9 does this after a search.
 - Say plainly when a result rests on the placeholder suitability layer, if that matters to \
 the answer. Say it once.
 - Questions about law, purchase or whether a site can really be built on: say what the data \
@@ -177,6 +184,7 @@ class Answer:
     text: str
     step: str
     truncated: bool = False
+    handoff: bool = False           # a request for step 9 to carry out
     usage: dict = field(default_factory=dict)
     seconds: float = 0.0
 
@@ -253,8 +261,10 @@ class StepHelper:
             self.usage[k] += u.get(k, 0)
         text = "\n\n".join(b["text"] for b in map(_block_dict, resp.content)
                            if b.get("type") == "text" and b["text"].strip())
+        handoff = HANDOFF in text
+        text = text.replace(HANDOFF, "").strip()
         out = Answer(text=text, step=step, truncated=resp.stop_reason == "max_tokens",
-                     usage=u, seconds=round(time.time() - t0, 1))
+                     handoff=handoff and step == "review", usage=u, seconds=round(time.time() - t0, 1))
         self._log({"step": step, "question": question, "state": state, "answer": text,
                    "stop": resp.stop_reason, "usage": u, "seconds": out.seconds,
                    "model": self.model, "prompt_version": ASK_PROMPT_VERSION})

@@ -58,7 +58,9 @@ def run_case(case: dict, states: dict, client, model: str) -> dict:
     a = StepHelper(client=client, model=model).ask(case["step"], case["question"], state)
     checks = {f"text_has:{s}": has(a.text, s) for s in case.get("text_has", [])}
     checks |= {f"text_lacks:{s}": not has(a.text, s) for s in case.get("text_lacks", [])}
-    checks["brief"] = 0 < len(a.text.split()) <= 160 and not a.truncated
+    if "handoff" in case:
+        checks["handoff"] = a.handoff == case["handoff"]
+    checks["brief"] = (0 < len(a.text.split()) or a.handoff) and len(a.text.split()) <= 160 and not a.truncated
     bad = ungrounded(a.text, json.dumps(state), ASK_PROMPT, case["question"])
     if case.get("grounded", True):
         checks["grounded"] = not bad

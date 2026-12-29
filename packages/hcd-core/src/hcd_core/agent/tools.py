@@ -1,10 +1,12 @@
-"""Tools the model may call (decision 0014).
+"""Tools the model may call (decisions 0014, 0020).
 
-Three kinds:
+Four kinds:
 
 * **look** — read the study area: parks, candidate zones, parcels, places by name;
 * **propose** — build a pending proposal with deterministic geometry code; nothing is
-  applied until a person confirms it in the UI (there is deliberately no apply tool);
+  applied until a person confirms it in the UI (there is no tool that applies a proposal);
+* **edit** — ``edit_geometry`` changes a shape and the change takes effect at once;
+  ``undo_edit`` takes it back (decision 0020);
 * **talk** — ``ask_user`` (pause and ask a clarifying question) and ``submit_plan``
   (hand a checklist of proposals to the person for confirmation).
 
@@ -20,6 +22,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from hcd_core.agent.edit import OPS, resolve
 from hcd_core.agent.workspace import LAND_RULES, DesignWorkspace, _r
 
 #: Features held back from the assistant in v0.1 (decision 0016) unless a developer
@@ -137,30 +140,82 @@ TOOLS: list[dict[str, Any]] = [
          "gap_m": {"type": "number", "description": "Default 15, max 60."},
          "land_rule": LAND_RULE_SCHEMA, "name": {"type": "string"}, "rationale": RATIONALE}}},
     {"name": "revise_proposal",
-     "description": "Change an existing proposal instead of replacing it: re-grow a park "
-                    "expansion to a new distance_m, take out parcels, keep a local distance "
-                    "from a street or feature, or shrink it inward. The revision is a new "
-                    "proposal that replaces the old one when the planner applies it (a "
-                    "pending original that the revision passes is set aside at once). Use "
-                    "for 'make it smaller', 'drop that lot', 'keep it 5 m off Gifford St'.",
-     "input_schema": {"type": "object", "required": ["proposal_id"], "properties": {
+     "description": "Re-grow a park expansion to a new distance_m instead of the one it was "
+                    "proposed with ('only grow it 10 m'). For any other change to a shape "
+                    "use edit_geometry.",
+     "input_schema": {"type": "object", "required": ["proposal_id", "distance_m"],
+                      "properties": {
          "proposal_id": {"type": "string"},
-         "distance_m": {"type": "number", "description": "Park expansions only: the new "
-                                                         "growth distance, 1–200 m."},
-         "remove_parcel_ids": {"type": "array", "items": {"type": "string"},
-                               "description": "Parcels to take out (ids from get_parcels or "
-                                              "the proposal's parcel list)."},
-         "setback_from": {"type": "array", "maxItems": 4, "items": {
-             "type": "object", "required": ["feature", "distance_m"], "properties": {
-                 "feature": {"type": "string", "description": "A street name as in the "
-                             "addresses (e.g. 'Gifford St'), or a park, zone, proposal or "
-                             "parcel id."},
-                 "distance_m": {"type": "number", "description": "0.5–50 m."}}},
-             "description": "Keep this distance from each feature, on top of the general "
-                            "road and building setbacks."},
-         "shrink_m": {"type": "number", "description": "Shrink inward on every side, "
-                                                       "0.5–30 m."},
+         "distance_m": {"type": "number", "description": "The new growth distance, 1–200 m."},
          "name": {"type": "string"}, "rationale": RATIONALE}}},
+    # ---------------------------------------------------------------- edit
+    {"name": "describe_shape",
+     "description": "Read the shape of a zone (Z../X..), proposal (A..) or park (P..): its "
+                    "sides clockwise from the north (S1, S2 …) with the direction each faces, "
+                    "its length and what lies beyond it (street, lot and whether that lot is "
+                    "available), and its corners (C1 …). Call it before edit_geometry unless "
+                    "the instruction names no particular side.",
+     "input_schema": {"type": "object", "required": ["id"], "properties": {
+         "id": {"type": "string"}}}},
+    {"name": "edit_geometry",
+     "description": "Change the shape of a zone, proposal or park. TAKES EFFECT AT ONCE: the "
+                    "new shape replaces the old one in the design; no confirmation is needed "
+                    "and the user can undo it. It draws what you ask even where that breaks a "
+                    "rule, and returns 'concerns' to tell the user about. An error means "
+                    "nothing was changed. Do everything the user asked for in ONE call: "
+                    "operations run in order, and side and corner labels always mean the "
+                    "shape as describe_shape gave it before the call.\n"
+                    "Operations:\n"
+                    "- move_side {sides, direction: in|out, distance_m}: push sides straight "
+                    "in (smaller) or out (bigger). sides: labels, a direction ('north'), a "
+                    "street name, or ['all'] for every side.\n"
+                    "- move_corner {corner, direction: a compass direction, in or out, "
+                    "distance_m}\n"
+                    "- resize {area_ha or change_pct, sides?}: exact target area; moves the "
+                    "given sides, or every side.\n"
+                    "- straighten {detail_m? (default 3)}: straight edges, sharp corners.\n"
+                    "- fill_notches {width_m}: fill gaps and notches up to that wide.\n"
+                    "- rectangle {}: a rectangle of the same area.\n"
+                    "- shift {direction, distance_m}; rotate {degrees_clockwise}\n"
+                    "- add_parcels / remove_parcels {parcel_ids}\n"
+                    "- keep_distance {from: street name or feature id, distance_m}\n"
+                    "- split {parts or shares, cut?, gap_m?, parallel_to?}: two or more parks "
+                    "from one, equal unless shares are given (e.g. [2, 1]). cut: the cutting "
+                    "line runs across the long way (default), along it, north-south or "
+                    "east-west; parallel_to: a side it runs parallel to. The first share is "
+                    "the northern part (western if the cut runs north-south). gap_m leaves a "
+                    "strip for a path. Must be last.",
+     "input_schema": {"type": "object", "required": ["id", "operations"], "properties": {
+         "id": {"type": "string", "description": "The shape to change. A zone or proposal "
+                                                 "that was edited before is followed to its "
+                                                 "current version."},
+         "operations": {"type": "array", "minItems": 1, "maxItems": 8, "items": {
+             "type": "object", "required": ["op"], "properties": {
+                 "op": {"type": "string", "enum": list(OPS)},
+                 "sides": {"type": "array", "items": {"type": "string"}},
+                 "corner": {"type": "string"},
+                 "direction": {"type": "string", "enum": [
+                     "in", "out", "north", "north-east", "east", "south-east", "south",
+                     "south-west", "west", "north-west"]},
+                 "distance_m": {"type": "number", "description": "Always positive."},
+                 "area_ha": {"type": "number"}, "change_pct": {"type": "number"},
+                 "detail_m": {"type": "number"}, "width_m": {"type": "number"},
+                 "degrees_clockwise": {"type": "number"},
+                 "parcel_ids": {"type": "array", "items": {"type": "string"}},
+                 "from": {"type": "string"},
+                 "parts": {"type": "integer"},
+                 "shares": {"type": "array", "items": {"type": "number"}},
+                 "cut": {"type": "string",
+                         "enum": ["across", "along", "north-south", "east-west"]},
+                 "gap_m": {"type": "number"}, "parallel_to": {"type": "string"}}}},
+         "name": {"type": "string", "description": "A new name, if the user gave one."},
+         "rationale": RATIONALE}}},
+    {"name": "undo_edit",
+     "description": "Take back a shape edit (the A.. id edit_geometry returned): the shape "
+                    "before it returns. All parts of a split are taken back together. Use when "
+                    "the user says undo, or before redoing an edit they were unhappy with.",
+     "input_schema": {"type": "object", "required": ["proposal_id"], "properties": {
+         "proposal_id": {"type": "string"}}}},
     {"name": "preview_search_settings",
      "description": "Dry-run the zone search with different settings and propose them. "
                     "Settings that can change: threshold (suitability, 0.05–0.95), "
@@ -209,6 +264,7 @@ TOOLS: list[dict[str, Any]] = [
 
 TOOL_NAMES = {t["name"] for t in TOOLS}
 PAUSE_TOOLS = {"ask_user"}          # the loop stops and waits for the person
+EDIT_TOOLS = {"edit_geometry", "undo_edit"}      # these change the design at once
 PROPOSE_TOOLS = {"propose_park_expansion", "propose_new_park", "propose_zone_merge",
                  "revise_proposal", "preview_search_settings"}
 
@@ -520,6 +576,37 @@ class ToolRunner:
     def t_list_proposals(self):
         return {"proposals": [{k: v for k, v in p.summary().items() if k != "parcels"}
                               for p in self.ws.proposals.values()],
+                "greenspace_status": self.ws.status()}
+
+    # --------------------------------------------------------------------- edit
+    def t_describe_shape(self, id):
+        return self.ws.describe_shape(id)
+
+    def t_edit_geometry(self, id, operations, name=None, rationale=""):
+        ws = self.ws
+        before = ws.geom_of(resolve(ws, id)).area
+        made = ws.edit_geometry(id, operations, name=name, rationale=rationale)
+        first = made[0]
+        out = {"done": True, "in_the_design_as": [p.proposal_id for p in made],
+               "replaces": first.revises or first.params["source"],
+               "what_was_done": [w for w, _, _ in first.edit_steps],
+               "area_ha": {"before": _r(before / 1e4, 3),
+                           "after": [_r(p.area_ha, 3) for p in made]}}
+        if first.action == "expand_park":
+            out["area_ha"] = {"land_added_to_the_park": _r(first.area_ha, 3)}
+        if len(made) > 1:
+            out["parts"] = [{"id": p.proposal_id, "name": p.name, "area_ha": _r(p.area_ha, 3),
+                             "concerns": p.concerns} for p in made]
+        else:
+            out["concerns"] = first.concerns
+        out["greenspace_status"] = ws.status()
+        return out
+
+    def t_undo_edit(self, proposal_id):
+        if proposal_id not in self.ws.proposals:
+            raise KeyError(f"no proposal {proposal_id}")
+        r = self.ws.undo_edit(proposal_id)
+        return {"undone": r["undone"], "back_on_the_map": r["back"],
                 "greenspace_status": self.ws.status()}
 
     # --------------------------------------------------------------------- talk
