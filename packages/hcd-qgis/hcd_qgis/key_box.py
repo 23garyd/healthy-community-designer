@@ -23,10 +23,8 @@ class KeyBox(QGroupBox):
         super().__init__("Claude API key", parent)
         v = QVBoxLayout(self)
         note = QLabel(
-            "No key found. Paste one from console.anthropic.com ▸ Settings ▸ API Keys. "
-            "It is kept in QGIS's encrypted authentication database (you may be asked for "
-            "the QGIS master password), or set ANTHROPIC_API_KEY in Settings ▸ Options ▸ "
-            "System ▸ Environment.")
+            "Paste a key from console.anthropic.com ▸ Settings ▸ API Keys. QGIS stores it "
+            "encrypted and may ask for its master password.")
         note.setWordWrap(True)
         note.setTextFormat(Qt.TextFormat.PlainText)
         note.setStyleSheet("color:#888; font-size:12px")
@@ -35,6 +33,8 @@ class KeyBox(QGroupBox):
         self.edit = QLineEdit()
         self.edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.edit.setPlaceholderText("sk-ant-…")
+        self.edit.setToolTip("Or set ANTHROPIC_API_KEY in Settings ▸ Options ▸ System ▸ "
+                             "Environment")
         self.button = QPushButton("Save key")
         self.button.clicked.connect(self.save)
         row.addWidget(self.edit, 1)

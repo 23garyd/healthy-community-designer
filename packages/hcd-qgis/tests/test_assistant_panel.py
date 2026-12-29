@@ -356,7 +356,7 @@ def test_new_search_starts_a_new_conversation(dock, panel):
     _pump(lambda: dock._task is None, 300)
     dock.wizard.go_to("assist")
     assert panel.session is not first
-    assert "new conversation" in panel.transcript()
+    assert "New conversation" in panel.transcript()
 
 
 def test_missing_key_shows_the_key_box(dock, monkeypatch):
@@ -410,4 +410,4 @@ def test_whole_city_is_held_back():
                                iface=get_iface())
     p = AssistantPanel(stand_in)
     assert p._ensure_session() is False and p.session is None
-    assert "works on a community" in p.transcript()
+    assert "needs a community" in p.transcript()

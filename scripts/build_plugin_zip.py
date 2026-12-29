@@ -113,7 +113,11 @@ def _add_samples(z: zipfile.ZipFile, samples: Path) -> int:
             if missing:
                 sys.exit(f"{samples} lacks {', '.join(missing)}")
             for f in SAMPLE_FILES:
-                z.writestr(dest + f, src.read(names[f]))
+                # the small text files are in the repository, and newer there than in the
+                # sample ZIP of an earlier release
+                ours = ROOT / "data" / "samples" / f
+                z.writestr(dest + f, ours.read_bytes() if f.endswith(".json")
+                           and ours.exists() else src.read(names[f]))
     else:
         missing = [f for f in SAMPLE_FILES if not (samples / f).exists()]
         if missing:

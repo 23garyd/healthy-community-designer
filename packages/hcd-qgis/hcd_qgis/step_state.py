@@ -79,7 +79,7 @@ def _tracts(dock) -> dict:
     return {"chosen": "a community" if community else "whole city",
             "community name": dock.comm_name.text() if community else None,
             "ready-made preset": {"name": dock.preset_combo.itemText(0),
-                                  "about": dock.preset_note.text()},
+                                  "about": dock.preset_note.toolTip()},
             "own boundary layer in use": dock._custom_area is not None,
             "tracts ticked": [r["name"] for _, r in t.iterrows() if r["tract"] in on]
             if community else [],

@@ -83,9 +83,9 @@ class AskPanel(QWidget):
         self.fold.setCheckable(True)
         self.fold.setChecked(QSettings().value(OPEN_KEY, "true") in (True, "true"))
         self.fold.setStyleSheet("QToolButton{font-weight:bold; border:none}")
-        self.fold.setToolTip("Explains the choices on this step. It changes nothing. Questions "
-                             "go to Anthropic's Claude API with this step's settings and "
-                             "results (parcel addresses, no owner names).")
+        self.fold.setToolTip("Claude explains; it changes nothing here. Your question goes to "
+                             "Anthropic with this step's settings and results, without "
+                             "owner names.")
         self.fold.toggled.connect(self._on_fold)
         head.addWidget(self.fold)
         head.addStretch(1)
@@ -134,7 +134,7 @@ class AskPanel(QWidget):
 
         row = QHBoxLayout()
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Ask anything about this step…")
+        self.input.setPlaceholderText("Or type your own question…")
         self.input.returnPressed.connect(self._send_input)
         self.ask_btn = QPushButton("Ask")
         self.ask_btn.clicked.connect(self._send_input)

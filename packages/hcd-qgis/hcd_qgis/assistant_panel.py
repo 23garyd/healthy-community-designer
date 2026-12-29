@@ -45,6 +45,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from .key_box import KeyBox
+from .wizard import GREEN_BUTTON
 
 TAG = "HCD assistant"
 
@@ -174,11 +175,9 @@ def proposal_detail(p, props) -> str:
                          f"<b>{b.get('valid_zone_ha', '?')} → {a.get('valid_zone_ha', '?')} "
                          "ha</b>.")
         if p.status == "pending":
-            lines.append("Applying re-runs the zone search with these settings (zone ids "
-                         "change). <b>Undo</b> puts the earlier settings back.")
+            lines.append("Applying searches again, so zone IDs change.")
         elif p.status == "applied":
-            lines.append("In force. <b>Undo</b> re-runs the search with the settings from "
-                         "before.")
+            lines.append("In force. <b>Undo</b> searches again with the earlier settings.")
         elif p.status == "superseded" and p.superseded_by:
             lines.append(f"No longer in force: replaced by {e(p.superseded_by)}.")
         return "<br>".join(lines)
@@ -241,10 +240,12 @@ class QuickReply(QLabel):
         self.setWordWrap(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setStyleSheet(
-            "QLabel{padding:3px 8px; border:1px solid #90caf9; border-radius:9px; "
-            "background:#f3f8fd; color:#0d47a1}"
-            "QLabel:hover{background:#e3f2fd}"
-            "QLabel:disabled{color:#aaa; border-color:#ddd; background:#fafafa}")
+            # tints of the panel behind, in the theme's text colour: light or dark (wizard.CHIP)
+            "QLabel{padding:3px 8px; border:1px solid rgba(33,150,243,150); "
+            "border-radius:9px; background:rgba(33,150,243,28)}"
+            "QLabel:hover{background:rgba(33,150,243,70)}"
+            "QLabel:disabled{color:rgba(128,128,128,210); background:transparent; "
+            "border-color:rgba(128,128,128,90)}")
 
     def mouseReleaseEvent(self, e):
         if self.isEnabled() and e.button() == Qt.MouseButton.LeftButton:
@@ -277,9 +278,8 @@ class AssistantPanel(QWidget):
     def _build(self) -> None:
         v = QVBoxLayout(self)
         v.setContentsMargins(8, 4, 8, 8)
-        intro = QLabel("Tell Claude what to change, in plain words. It <b>reshapes</b> zones "
-                       "and parks right away (you can Undo), and <b>proposes</b> new parks "
-                       "and plans for you to apply.")
+        intro = QLabel("Tell Claude what to change. Shapes change <b>right away</b>; new parks "
+                       "and plans wait below for you to <b>apply</b>.")
         intro.setWordWrap(True)
         intro.setTextFormat(Qt.TextFormat.RichText)
         v.addWidget(intro)
@@ -287,13 +287,13 @@ class AssistantPanel(QWidget):
         # --- API key (shown only when no key is found)
         self.key_box = KeyBox()
         self.key_box.saved.connect(
-            lambda: self.reset("Key saved in the QGIS authentication database."))
+            lambda: self.reset("Key saved."))
         self.key_box.failed.connect(lambda: self._note(
             "Could not save the key (was the QGIS master password entered?).", "#c62828"))
         v.addWidget(self.key_box)
 
         # --- status
-        self.status_lbl = self._small("", "palette(text)")
+        self.status_lbl = self._small("", None)
         v.addWidget(self.status_lbl)
 
         # --- conversation
@@ -337,9 +337,7 @@ class AssistantPanel(QWidget):
         self.input.setPlaceholderText("e.g. Pull the Fitch St side of Z04 in 8 m")
         self.input.returnPressed.connect(self._send_input)
         self.send_btn = QPushButton("Send")
-        self.send_btn.setStyleSheet("QPushButton{background:#2e7d32; color:white; "
-                                    "font-weight:bold; padding:4px 12px}"
-                                    "QPushButton:disabled{background:#c8c8c8}")
+        self.send_btn.setStyleSheet(GREEN_BUTTON % "4px 12px")
         self.send_btn.clicked.connect(self._send_input)
         irow.addWidget(self.input, 1)
         irow.addWidget(self.send_btn)
@@ -348,10 +346,8 @@ class AssistantPanel(QWidget):
         # --- proposals
         g = QGroupBox("Proposals")
         gv = QVBoxLayout(g)
-        gv.addWidget(self._small("Tick proposals, then <b>Apply</b>. Applied ones and "
-                                 "shape edits are in the <b>HCD design</b> layer; your study "
-                                 "data is never changed. Click a row to see it on the map; double-click it "
-                                 "for its QGIS script.", "#5c9bd6"))
+        gv.addWidget(self._small("Click a row to see it on the map. Your design is the <b>HCD "
+                                 "design</b> layer; the city's data never changes.", None))
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["", "ID", "What", "ha", "Checks"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -381,22 +377,21 @@ class AssistantPanel(QWidget):
         gv.addWidget(self.detail)
         brow = QHBoxLayout()
         self.apply_btn = QPushButton("Apply")
-        self.apply_btn.setToolTip("Apply the ticked proposals")
+        self.apply_btn.setToolTip("Adds the ticked proposals to your design")
         self.apply_btn.clicked.connect(self._apply_checked)
         self.reject_btn = QPushButton("Reject")
-        self.reject_btn.setToolTip("Reject the ticked proposals (or a selected one that "
-                                   "fails the checks)")
+        self.reject_btn.setToolTip("Drops the ticked proposals, or a selected one that "
+                                   "breaks a rule")
         self.reject_btn.clicked.connect(self._reject_checked)
         self.undo_btn = QPushButton("Undo")
-        self.undo_btn.setToolTip("Undo the selected applied proposal or shape edit: anything "
-                                 "it replaced comes back")
+        self.undo_btn.setToolTip("Undoes the selected row; what it replaced comes back")
         self.undo_btn.clicked.connect(self._undo_selected)
         self.script_btn = QPushButton("Script…")
-        self.script_btn.setToolTip("Show a proposal as a QGIS Processing script: the steps in "
-                                   "plain words, and the code to run, copy or save")
+        self.script_btn.setToolTip("The selected proposal as QGIS Processing steps, to run, "
+                                   "copy or save")
         self.script_btn.clicked.connect(self._show_script)
         self.show_done = QCheckBox("Show all")
-        self.show_done.setToolTip("Also list applied, rejected and replaced proposals")
+        self.show_done.setToolTip("Include applied, rejected and replaced proposals")
         self.show_done.setChecked(True)
         self.show_done.toggled.connect(self._fill_table)
         brow.addWidget(self.apply_btn)
@@ -415,10 +410,10 @@ class AssistantPanel(QWidget):
         frow = QHBoxLayout()
         self.new_btn = QPushButton("New conversation")
         self.new_btn.clicked.connect(lambda: self.reset(
-            "Started a new conversation. The design stays as it is.", keep_design=True))
+            "New conversation. Your design is unchanged.", keep_design=True))
         self.save_btn = QPushButton("Save design…")
-        self.save_btn.setToolTip("Write the applied proposals to a GeoPackage, plus a QGIS "
-                                 "script that rebuilds them, and the session log")
+        self.save_btn.setToolTip("Saves the design (.gpkg), a QGIS script that rebuilds it, "
+                                 "and the chat log")
         self.save_btn.clicked.connect(self._save_design)
         frow.addWidget(self.new_btn)
         frow.addStretch(1)
@@ -427,17 +422,18 @@ class AssistantPanel(QWidget):
         self.usage_lbl = self._small("")
         v.addWidget(self.usage_lbl)
         v.addWidget(self._small(
-            "Requests go to Anthropic's Claude API and include summaries of this study area "
-            "(parks, zones, parcel addresses and owners)."))
+            "Messages go to Anthropic with this area's parks, zones, parcel addresses and "
+            "owners."))
         self._set_quick(EXAMPLES, examples=True)
         self._update_buttons()
 
     @staticmethod
-    def _small(text: str = "", color: str = "#888") -> QLabel:
+    def _small(text: str = "", color: str | None = "#888") -> QLabel:
+        """Small print; ``color=None`` keeps the theme's own text colour."""
         lbl = QLabel(text)
         lbl.setWordWrap(True)
         lbl.setTextFormat(Qt.TextFormat.RichText)
-        lbl.setStyleSheet(f"color:{color}; font-size:12px")
+        lbl.setStyleSheet((f"color:{color}; " if color else "") + "font-size:12px")
         return lbl
 
     # ------------------------------------------------------------- lifecycle
@@ -455,8 +451,7 @@ class AssistantPanel(QWidget):
             return
         sig = self._current_signature()
         if self.session is not None and sig != self._signature:
-            self.reset("The study area or the search results changed, so this is a new "
-                       "conversation.")
+            self.reset("New conversation: the study area or the search results changed.")
         elif self.session is None:
             self._ensure_session()
         self._refresh_status()
@@ -475,14 +470,12 @@ class AssistantPanel(QWidget):
 
         if not getattr(self.dock.ctx, "is_community", True) and not DEV_FEATURES:
             # held back in v0.1 (decision 0016): city-wide dry runs take ~30 s
-            self._note("Design with AI works on a community, not the whole city. Go back "
-                       "to step 2 (Study area), choose <b>A community</b>, and search again.",
-                       "#c77700")
+            self._note("Design with AI needs a community: choose one in step 2, then search "
+                       "again.", "#c77700")
             return False
-        key, source = api_key()
+        key, _source = api_key()
         if not key:
             self.key_box.setVisible(True)
-            self._note("Add a Claude API key above to start.")
             return False
         try:
             self.session = AssistantSession(
@@ -505,10 +498,9 @@ class AssistantPanel(QWidget):
         ws = self.session.ws
         nz = 0 if ws.zones is None else int(ws.zones["valid"].astype(bool).sum())
         hint = "" if ws.zones is not None else (
-            " No zone search yet, so there are no candidate zones; run a search (step 7) "
-            "for those.")
-        self._note(f"Ready on <b>{html.escape(ws.area.label)}</b>: {len(ws.parks)} parks, "
-                   f"{nz} valid candidate zones. Key from the {source}.{hint}")
+            " Search in step 7 to get candidate zones.")
+        self._note(f"Ready: <b>{html.escape(ws.area.label)}</b>, {len(ws.parks)} parks, "
+                   f"{nz} candidate zones.{hint}")
         return True
 
     def reset(self, why: str = "", keep_design: bool = False) -> None:
@@ -579,11 +571,9 @@ class AssistantPanel(QWidget):
             meta += f" · {len(errs)} corrected"
         self._bubble("Claude", body, "#ffffff", meta)
         if r.plan:
-            n = len(r.plan["proposal_ids"])
             ids = ", ".join(r.plan["proposal_ids"])
-            self._note(f"<b>Plan ready:</b> {html.escape(ids)} {'is' if n == 1 else 'are'} "
-                       "ticked below. "
-                       "Review them, then press <b>Apply</b>.", "#2e7d32")
+            self._note(f"<b>Plan ready:</b> review {html.escape(ids)} below, then press "
+                       "<b>Apply</b>.", "#2e7d32")
         if r.stop_reason == "max_tool_rounds":
             self._note("Claude stopped after many steps. Say “continue” to let it finish.",
                        "#c77700")
@@ -729,8 +719,7 @@ class AssistantPanel(QWidget):
             if p.revises and not p.edit_steps:
                 tip.append(f"replaces {p.revises} when applied")
             if settings:
-                tip.append("Applying re-runs the zone search with these settings; candidate "
-                           "zones and their ids change.")
+                tip.append("Applying searches again, so zone IDs change.")
             tip += p.notes
             n_priv = sum(not x.get("public") for x in p.parcels)
             if n_priv:
@@ -795,9 +784,7 @@ class AssistantPanel(QWidget):
         if ok:
             # the zones layer is new, but this is still the same conversation
             self._signature = self._current_signature()
-        self._note(html.escape(msg) + (" Claude will be told when you send your next "
-                                       "message." if ok else ""),
-                   "#2e7d32" if ok else "#c62828")
+        self._note(html.escape(msg), "#2e7d32" if ok else "#c62828")
         self._fill_table(plan_ids=())
         self._refresh_status()
 
