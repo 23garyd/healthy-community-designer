@@ -585,6 +585,8 @@ class AssistantPanel(QWidget):
                 self._offer_undo(r.edits[-1])
         ids = (r.plan or {}).get("proposal_ids", r.new_proposals)
         self._fill_table(plan_ids=ids, focus=(r.edits or r.new_proposals or ids or [None])[-1])
+        if ids and not r.edits:             # an edit was shown while Claude was working
+            self._show_change(ids)
         self._refresh_status()
         self._update_buttons()
         if not r.question:
@@ -619,7 +621,8 @@ class AssistantPanel(QWidget):
             self.progress_lbl.setText("Thinking…")
 
     def _show_change(self, ids) -> None:
-        """Move the map only if the changed shape is out of view or too small to see."""
+        """Bring new or changed shapes into view: the map moves only if they are out of
+        view or too small to see."""
         from qgis.core import (
             QgsCoordinateReferenceSystem,
             QgsCoordinateTransform,
@@ -628,8 +631,9 @@ class AssistantPanel(QWidget):
         )
 
         ws, canvas = self.session.ws, self.dock.iface.mapCanvas()
-        gs = [ws.proposals[i].geometry for i in ids]
-        old = self.session.shape_before(ws.proposals[ids[0]])
+        ps = [ws.proposals[i] for i in ids if i in ws.proposals]
+        gs = [p.geometry for p in ps]
+        old = self.session.shape_before(ps[0]) if ps and ps[0].edit_steps else None
         b = [g.bounds for g in [*gs, old] if g is not None and not g.is_empty]
         if not b:
             return

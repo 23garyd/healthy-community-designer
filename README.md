@@ -6,7 +6,7 @@ assistant (Claude). Claude reshapes zones and parks directly, names any rule the
 breaks, and every change can be undone; new parks and plans wait for the planner to apply
 them. Every shape is drawn by fixed rules and comes with a runnable QGIS script.
 
-**Status: v0.5.0, tester release (December 2026).** Sample city: Syracuse, NY, with the
+**Status: v0.5.1, tester release (December 2026).** Sample city: Syracuse, NY, with the
 Near Westside community preset. QGIS 3.44 LTR on Windows 10/11 (64-bit) or macOS; one ZIP,
 and the plugin installs the Python packages it needs itself (decisions
 [0017](docs/decisions/0017-windows-support.md), [0018](docs/decisions/0018-one-zip-first-run-setup.md)).
@@ -36,7 +36,7 @@ No Terminal, and no administrator rights after QGIS is installed.
    qgis_app.dll … An Application Control policy has blocked this file"*, see
    [If something goes wrong](#if-something-goes-wrong).
 
-2. **Download the plugin**: `hcd_qgis-0.5.0.zip` from the repository's **Releases** page
+2. **Download the plugin**: `hcd_qgis-0.5.1.zip` from the repository's **Releases** page
    (or the copy you were sent). Don't unzip it. It includes the Syracuse sample data.
 
 3. **Install it**: *Plugins ▸ Manage and Install Plugins ▸ Install from ZIP* → choose the

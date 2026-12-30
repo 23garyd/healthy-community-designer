@@ -62,6 +62,18 @@ def test_edits_chain_on_the_current_shape(ws):  # noqa: F811
     assert a.status == "pending"                     # exactly as it was before
 
 
+def test_distance_from_a_street_is_a_total_from_the_property_line(ws):  # noqa: F811
+    """"5 m from Oak St" is the gap left, not a move of 5 m, and the step says from where."""
+    a = ws.new_park_from_parcels(["z1", "z2"])
+    row = ws.street_row(["Oak St"], a.geometry, 20)
+    was = a.geometry.distance(row)
+    (p,) = ws.edit_geometry(a.proposal_id, [{"op": "keep_distance", "from": "Oak St",
+                                             "distance_m": was + 4}])
+    assert p.geometry.distance(row) == pytest.approx(was + 4, abs=0.02)
+    text = p.edit_steps[0][0]
+    assert "the Oak St property line" in text and f"it was {was:.1f} m" in text
+
+
 def test_rules_never_stop_an_edit_but_are_reported(ws):  # noqa: F811
     z = _zone(ws)
     n = len(ws.proposals)

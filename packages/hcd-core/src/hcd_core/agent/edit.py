@@ -465,9 +465,14 @@ class _Run:
         d = _num(distance_m, "distance_m", 0.5, 100)
         if not feat:
             raise ShapeError("keep_distance needs 'from': a street name or a feature id")
-        band, label, _ = self.ws._setback_band(str(feat), d, self.g)
+        band, label, rec = self.ws._setback_band(str(feat), d, self.g)
+        if "streets" in rec:        # say what the metres are measured from
+            was = self.g.distance(self.ws.street_row(rec["streets"], self.g, d))
+            label = f"the {label} property line"
+        else:
+            was = self.g.distance(self.ws.geom_of(str(feat)))
         self._cut(band)
-        return f"kept it {d:g} m from {label}"
+        return f"kept it {d:g} m from {label}" + (f" (it was {was:.1f} m)" if was < d else "")
 
     def _cut(self, away):
         x = S.clean(S._tidy(shapely.make_valid(self.g.difference(away)), self.g, away.buffer(12),
