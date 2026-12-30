@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Delineate and validate proposed greenspace zones from a suitability surface, zoning and parcels.
 about=Takes a suitability surface (raster or polygons), restricts it to eligible zoning districts and acquirable parcels, carves out buildings and existing parks, cleans the result into park-shaped zones, checks every zone against a validation gate, and ranks them against a greenspace target. Pre-release.
-version=0.5.0
+version=0.5.1
 author=Gary Ding
 email=garyding5678@gmail.com
 category=Plugins
@@ -15,6 +15,7 @@ deprecated=False
 hasProcessingProvider=no
 tags=greenspace,parks,zoning,planning,health,urban
 changelog=
+  0.5.1 The map moves to a new park when Claude proposes it. "Keep it 5 m from the street" now says what the distance is measured from (the property line) and what it was before.
   0.5.0 Claude reshapes zones and parks directly: move a side, resize to an area, straighten, add a lot, split in two; concerns are named, Undo takes it back (decision 0020). The panel is a tab beside Layers and Browser, wider, with a bigger map; Ask Claude answers questions on steps 1–8 (decision 0019). Updates appear in the Plugin Manager once the update address is added.
   0.4.2 One ZIP for Windows, macOS and Linux (Install from ZIP), with the Syracuse sample inside. First-run setup window installs the Python packages this QGIS lacks, or replaces a broken one, with one button; it names Windows Smart App Control when that blocks a library (decision 0018). Plugins ▸ Healthy Community Designer ▸ Set up Python packages… re-checks and copies a report.
   0.4.1 Windows support (decision 0017): side-loaded packages found on Windows; text files read and written as UTF-8 (saving scripts failed on Windows).

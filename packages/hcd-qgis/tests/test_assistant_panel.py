@@ -184,6 +184,29 @@ def test_send_plan_apply(dock, panel):
     assert "[The planner applied A1 in the plugin.]" in sent
 
 
+def test_map_moves_to_a_new_park(dock, panel, monkeypatch):
+    """From the whole city, the park Claude has just proposed is brought into view."""
+    from types import SimpleNamespace as NS
+
+    from qgis.core import QgsRectangle
+
+    crs = QgsProject.instance().crs()
+    city = QgsRectangle(-1e7, -1e7, 1e7, 1e7)
+    seen = []
+    canvas = NS(extent=lambda: seen[-1] if seen else city, setExtent=seen.append,
+                refresh=lambda: None, mapSettings=lambda: NS(destinationCrs=lambda: crs))
+    monkeypatch.setattr(dock, "iface", NS(mapCanvas=lambda: canvas))
+    CLIENT.turns = [[_use("t1", "propose_new_park", {"zone_id": _zone(dock)})],
+                    [_text("A1 is ready.")]]
+    panel.send("Turn the best candidate zone into a park.")
+    _wait(panel)
+    assert len(seen) == 1 and seen[0].width() < 2000
+    panel._show_change(["A1"])          # already in view: the map stays put
+    assert len(seen) == 1
+    panel._show_change([])              # an answer with nothing new does not move it either
+    assert len(seen) == 1
+
+
 def test_question_options_become_buttons(dock, panel):
     CLIENT.turns = [
         [_use("q1", "ask_user", {"question": "Which park?",
